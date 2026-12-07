@@ -136,6 +136,60 @@ class RAGStore:
         logger.info(f"RAG index: {indexed} chunks from {workspace_path}")
         return {"indexed": indexed, "skipped": skipped, "errors": errors, "workspace": workspace_path}
 
+    # ── Incremental re-index (called after write_file / edit_file) ────────────
+    def reindex_file(self, workspace_path: str, rel_path: str) -> dict:
+        """
+        Refresh the index for a single file: delete its old chunks, then re-add
+        chunks from the current content. Keeps the RAG index in sync as the
+        agent modifies the codebase. Best-effort — errors are swallowed.
+        """
+        if not settings.RAG_ENABLED:
+            return {"reindexed": 0}
+        rel_path = rel_path.replace("\\", "/")
+        col = self._collection(_slug(workspace_path))
+        fpath = Path(workspace_path) / rel_path
+
+        # 1. Remove stale chunks for this file
+        try:
+            col.delete(where={"file": rel_path})
+        except Exception as exc:
+            logger.debug(f"RAG delete failed for {rel_path}: {exc}")
+
+        # 2. Re-add if the file still exists and is indexable
+        if not fpath.exists():
+            return {"reindexed": 0, "removed": True}
+        if fpath.suffix.lower() not in _INDEXABLE_EXTS or fpath.stat().st_size > 500_000:
+            return {"reindexed": 0}
+
+        try:
+            content = fpath.read_text(encoding="utf-8", errors="replace")
+        except Exception as exc:
+            logger.debug(f"RAG re-read failed for {rel_path}: {exc}")
+            return {"reindexed": 0}
+
+        if not content.strip():
+            return {"reindexed": 0}
+
+        documents, metadatas, ids = [], [], []
+        for i, chunk in enumerate(_chunk_text(content, settings.RAG_CHUNK_SIZE, settings.RAG_CHUNK_OVERLAP)):
+            chunk_id = hashlib.md5(f"{rel_path}:{i}:{chunk[:40]}".encode()).hexdigest()
+            documents.append(chunk)
+            metadatas.append({
+                "file": rel_path,
+                "chunk": i,
+                "workspace": workspace_path,
+                "ext": fpath.suffix,
+            })
+            ids.append(chunk_id)
+
+        try:
+            col.upsert(documents=documents, metadatas=metadatas, ids=ids)
+        except Exception as exc:
+            logger.debug(f"RAG re-upsert failed for {rel_path}: {exc}")
+            return {"reindexed": 0}
+
+        return {"reindexed": len(documents), "removed": False}
+
     # ── Semantic retrieval ────────────────────────────────────────────────────
     def query(self, workspace_path: str, query_text: str, top_k: int = None) -> list[dict]:
         """

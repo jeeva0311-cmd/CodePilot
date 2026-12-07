@@ -18,6 +18,7 @@ class Conversation(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     workspace_path = Column(Text, default="")
+    user_id = Column(String(64), nullable=True, index=True)  # owner (NULL = legacy shared)
 
     messages = relationship("Message", back_populates="conversation", cascade="all, delete-orphan", order_by="Message.created_at")
     tasks = relationship("AgentTask", back_populates="conversation", cascade="all, delete-orphan")

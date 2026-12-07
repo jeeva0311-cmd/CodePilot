@@ -1,0 +1,32 @@
+# ── Project2 lives in its own separate repository ──────────────────────────
+Project2/
+
+# ── Secrets — never commit ────────────────────────────────────────────────────
+*.env
+.env
+.env.*
+
+# ── Databases & vector stores ─────────────────────────────────────────────────
+*.db
+*.db-shm
+*.db-wal
+chroma/
+**/chroma/
+
+# ── Caches & build artifacts ──────────────────────────────────────────────────
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+*.egg-info/
+
+# ── Test / tooling outputs ────────────────────────────────────────────────────
+browsertest/node_modules/
+browsertest/package-lock.json
+pipeline_result.txt
+pipeline_latest.txt
+*.log
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+Thumbs.db
+.DS_Store

@@ -139,6 +139,21 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "finish_task",
+            "description": "Signal that the software development task is complete and stop the agent loop. Provide a final report: what was accomplished, files created/modified, commands/tests executed and their results. ONLY call this when the goal is achieved and verified (or genuinely unreachable, with task_status 'failed'). Never call it before executing or testing the changes you made.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string", "description": "Final report: what was done, files created/modified, commands/tests executed, results."},
+                    "task_status": {"type": "string", "enum": ["completed", "failed"], "description": "completed if the goal was achieved and verified; failed if it could not be completed."},
+                },
+                "required": ["summary"],
+            },
+        },
+    },
 ]
 
 

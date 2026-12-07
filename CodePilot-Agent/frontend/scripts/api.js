@@ -20,6 +20,17 @@ async function apiFetch(path, options = {}) {
   }
 
   const res = await fetch(API_BASE + path, cfg);
+  if (res.status === 401) {
+    // Token missing/expired — clear session and redirect to login
+    localStorage.removeItem('cp_token');
+    localStorage.removeItem('cp_user');
+    localStorage.removeItem('cp_conv');
+    if (!location.hash.includes('login')) {
+      location.hash = '#login';
+      location.reload();
+    }
+    throw new Error('Session expired. Please sign in again.');
+  }
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
     try { const d = await res.json(); msg = d.detail || d.error || d.message || msg; } catch {}
@@ -69,6 +80,7 @@ const API = {
   getSettings:    ()         => apiFetch('/api/settings'),
   saveSetting:    (key, val) => apiFetch('/api/settings', { method: 'POST', body: { key, value: val } }),
   updateProvider: (data)     => apiFetch('/api/settings/provider', { method: 'POST', body: data }),
+  testProvider:   (prov)     => apiFetch(`/api/settings/test/${prov}`),
   getDbInfo:      ()         => apiFetch('/api/settings/db-info'),
 
   // ── RAG ───────────────────────────────────────────────────────────────────

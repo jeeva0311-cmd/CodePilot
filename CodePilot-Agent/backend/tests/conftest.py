@@ -36,3 +36,21 @@ def client():
     init_db()
     from app.main import app
     return TestClient(app)
+
+
+@pytest.fixture(scope="session")
+def auth_client(client):
+    """Authenticated test client — signs up a user and attaches the Bearer token."""
+    r = client.post("/api/auth/signup", json={
+        "email": "testauth@cp.dev",
+        "username": "testauth",
+        "password": "testpass1",
+    })
+    if r.status_code != 201:
+        # User exists from a prior session — log in instead
+        r = client.post("/api/auth/login", json={
+            "email": "testauth@cp.dev", "password": "testpass1",
+        })
+    token = r.json()["token"]
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    return client

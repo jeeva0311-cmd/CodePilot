@@ -33,12 +33,13 @@ class CodePilotAgent:
     def add_user_message(self, content: str):
         self.context.add_user(content)
 
-    def step(self) -> dict:
+    def step(self, on_waiting=None) -> dict:
         """
         Single LLM step.
+        on_waiting: optional callback(msg) called when rate-limited.
         Returns:
             {
-              "type": "text" | "tool_calls" | "done",
+              "type": "text" | "tool_calls",
               "content": str | None,
               "tool_calls": list,
               "finish_reason": str,
@@ -48,6 +49,7 @@ class CodePilotAgent:
             messages=self.context.get_messages(),
             tools=self._tool_schemas,
             tool_choice="auto",
+            on_waiting=on_waiting,
         )
 
         content = result.get("content")
@@ -111,6 +113,13 @@ class CodePilotAgent:
             )
         elif name == "git_status":
             return git_status(ws)
+        elif name == "finish_task":
+            return {
+                "success": True,
+                "task_complete": True,
+                "task_status": args.get("task_status", "completed"),
+                "summary": args.get("summary", ""),
+            }
         else:
             return {"error": f"Unknown tool: {name}", "success": False}
 

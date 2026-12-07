@@ -101,6 +101,15 @@ def read_file(workspace: str, path: str) -> dict:
     }
 
 
+def _reindex_after_change(workspace: str, path: str):
+    """Best-effort incremental RAG re-index after a file write/edit."""
+    try:
+        from app.rag.store import rag_store
+        rag_store.reindex_file(workspace, path)
+    except Exception:
+        pass  # RAG sync is best-effort — never block the tool on it
+
+
 def write_file(workspace: str, path: str, content: str) -> dict:
     try:
         full = validate_path(path, workspace)
@@ -113,6 +122,9 @@ def write_file(workspace: str, path: str, content: str) -> dict:
         full.write_text(content, encoding="utf-8")
     except Exception as exc:
         return {"error": f"Cannot write file: {exc}", "success": False}
+
+    # Keep the RAG index in sync with the change
+    _reindex_after_change(workspace, path)
 
     return {
         "success": True,
@@ -156,6 +168,9 @@ def edit_file(workspace: str, path: str, old_string: str, new_string: str) -> di
         full.write_text(content, encoding="utf-8")
     except Exception as exc:
         return {"error": f"Cannot write file: {exc}", "success": False}
+
+    # Keep the RAG index in sync with the change
+    _reindex_after_change(workspace, path)
 
     return {
         "success": True,

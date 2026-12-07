@@ -15,6 +15,9 @@ from app.models import AgentTask, Conversation, Message, ToolExecution, FileChan
 from app.services.event_bus import event_bus
 from app.workspace import workspace_manager
 from app.config import settings
+from app.models.user import User
+from app.api.auth import get_current_user
+from sqlalchemy import or_
 
 router = APIRouter()
 
@@ -44,9 +47,17 @@ def _task_dict(t: AgentTask) -> dict:
 
 
 @router.post("/agent/tasks", status_code=201)
-def create_task(body: TaskCreate, db: Session = Depends(get_db)):
+def create_task(body: TaskCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if not settings.api_key_configured:
         raise HTTPException(400, "OpenAI API key not configured. Add OPENAI_API_KEY to your .env file.")
+
+    # Verify the conversation belongs to this user (or is legacy/shared)
+    if body.conversation_id:
+        conv = db.query(Conversation).filter(Conversation.id == body.conversation_id).first()
+        if not conv:
+            raise HTTPException(404, "Conversation not found")
+        if conv.user_id is not None and conv.user_id != user.id:
+            raise HTTPException(403, "This conversation belongs to another user")
 
     ws_path = body.workspace_path or workspace_manager.path
     task = AgentTask(
@@ -82,7 +93,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/agent/tasks/{task_id}")
-def get_task(task_id: str, db: Session = Depends(get_db)):
+def get_task(task_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     task = db.query(AgentTask).filter(AgentTask.id == task_id).first()
     if not task:
         raise HTTPException(404, "Task not found")
@@ -154,6 +165,10 @@ def _run_agent(task_id: str):
         task = db.query(AgentTask).filter(AgentTask.id == task_id).first()
         if not task:
             return
+        # Apply user overrides (model, iterations, timeout) stored in the settings table
+        from app.config import settings as app_settings
+        app_settings.reload_from_db(db)
+        app_settings.reset_llm_client()
         loop = AgentLoop(task=task, db=db)
         loop.run()
     except Exception as exc:

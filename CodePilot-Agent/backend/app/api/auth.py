@@ -57,6 +57,19 @@ def _get_token(authorization: Optional[str] = Header(None)) -> Optional[str]:
     return parts[1] if len(parts) == 2 and parts[0].lower() == "bearer" else None
 
 
+def get_current_user(
+    token: Optional[str] = Depends(_get_token),
+    db: Session = Depends(get_db),
+) -> User:
+    """Reusable auth dependency — raises 401 when not authenticated."""
+    if not token:
+        raise HTTPException(401, "Not authenticated")
+    user = get_user_from_token(db, token)
+    if not user:
+        raise HTTPException(401, "Token invalid or expired")
+    return user
+
+
 @router.post("/auth/signup", status_code=201)
 def signup(body: SignupRequest, db: Session = Depends(get_db)):
     try:

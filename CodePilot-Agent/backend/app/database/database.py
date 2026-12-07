@@ -34,8 +34,36 @@ def get_db():
 
 
 def init_db():
-    """Create all tables. Safe to call multiple times."""
+    """Create all tables. Safe to call multiple times.
+
+    Also applies light in-place migrations for columns added after
+    initial deployment (SQLite can't ALTER via create_all).
+    """
     # Import models so SQLAlchemy registers them before create_all
     from app.models import conversation, task, tool_execution, file_change, setting, user  # noqa: F401
     from app.models import approval  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    _migrate(engine)
+
+
+def _migrate(engine):
+    """Add columns that older databases may be missing (idempotent)."""
+    import sqlite3
+
+    migrations = [
+        # (table, column, ddl_type)
+        ("conversations", "user_id", "VARCHAR(64)"),
+    ]
+
+    with engine.connect() as conn:
+        for table, column, col_type in migrations:
+            try:
+                cur = conn.exec_driver_sql(f"PRAGMA table_info({table})")
+                cols = [row[1] for row in cur.fetchall()]
+                if column not in cols:
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"
+                    )
+                    conn.commit()
+            except Exception:
+                pass
