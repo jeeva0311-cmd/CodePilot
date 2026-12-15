@@ -132,6 +132,9 @@ class AgentLoop:
         self._finished = False
         self._finish_summary = ""
         self._finish_status = "completed"
+        # Token usage tracking
+        self._tokens_in = 0
+        self._tokens_out = 0
 
     # ── Public entry point ─────────────────────────────────────────────────────
     def run(self):
@@ -213,6 +216,16 @@ class AgentLoop:
             "languages": inspection.get("languages", []),
         })
 
+        # ── Stage 1b: Repo-graph context injection ────────────────────────────
+        try:
+            from app.repo.scanner import RepoScanner
+            from app.agent.compactor import inject_repo_context
+            repo_summary = RepoScanner(self.workspace).build().summary_text(max_files=40)
+            self.agent.messages = inject_repo_context(self.agent.messages, repo_summary)
+            logger.debug("Repo context injected into agent messages")
+        except Exception as exc:
+            logger.debug(f"Repo context skipped: {exc}")
+
         # ── Stage 2: RAG context (verified against current files) ─────────────
         rag_context, rag_count = self._get_rag_context(prompt)
         if rag_count:
@@ -265,6 +278,26 @@ class AgentLoop:
             })
 
             try:
+                # Context compaction — compact before the LLM step if needed
+                from app.agent.compactor import compact_messages, needs_compaction
+                if needs_compaction(self.agent.messages):
+                    def _llm_sum(msgs):
+                        from app.agent.llm_client import llm_client
+                        r = llm_client.chat(msgs, bypass_semaphore=True, max_tokens=400)
+                        return r.get("content") or ""
+                    cr = compact_messages(self.agent.messages, _llm_sum)
+                    if cr.tokens_saved > 0:
+                        self.agent.messages = cr.compacted
+                        _emit(self.task_id, "context_compacted", {
+                            "messages_before": cr.original_count,
+                            "messages_after": len(cr.compacted),
+                            "tokens_saved": cr.tokens_saved,
+                            "summary_preview": cr.summary_text[:200],
+                        })
+                        logger.info(
+                            f"Context compacted: {cr.original_count}→{len(cr.compacted)} "
+                            f"msgs, ~{cr.tokens_saved} tokens freed"
+                        )
                 step_result = self.agent.step(on_waiting=self._make_on_waiting())
             except (ValueError, ConnectionError) as exc:
                 # If real work was already done, complete with a summary
@@ -682,6 +715,10 @@ class AgentLoop:
                 if task.started_at:
                     task.duration_seconds = (task.completed_at - task.started_at).total_seconds()
             if error: task.error_message = error
+            # Persist cumulative token usage if available
+            if hasattr(self, '_tokens_in') and self._tokens_in:
+                task.tokens_in  = self._tokens_in
+                task.tokens_out = self._tokens_out
             self.db.commit()
 
     def _save_plan(self, plan: list):

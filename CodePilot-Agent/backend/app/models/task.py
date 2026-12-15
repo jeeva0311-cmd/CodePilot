@@ -26,6 +26,8 @@ class AgentTask(Base):
     final_response = Column(Text, default="")
     error_message = Column(Text, default="")
     plan_json = Column(Text, default="[]")
+    tokens_in = Column(Integer, default=0)      # cumulative prompt tokens used
+    tokens_out = Column(Integer, default=0)     # cumulative completion tokens
 
     conversation = relationship("Conversation", back_populates="tasks")
     steps = relationship("TaskStep", back_populates="task", cascade="all, delete-orphan", order_by="TaskStep.order_index")

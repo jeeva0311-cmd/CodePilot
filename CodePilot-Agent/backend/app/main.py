@@ -25,6 +25,13 @@ async def lifespan(app: FastAPI):
     logger.info("Starting CodePilot Agent …")
     init_db()
     logger.info("Database initialised.")
+    # Factory (ForgeFlow AI) — own engine on the original forgeflow.db
+    try:
+        from app.factory.db import init_factory_db
+        init_factory_db()
+        logger.info("Factory database initialised (forgeflow.db).")
+    except Exception as exc:
+        logger.warning(f"Factory module init skipped: {exc}")
     # Kick off workspace RAG indexing in the background (non-blocking)
     if settings.RAG_ENABLED:
         threading.Thread(target=_background_index, daemon=True).start()
@@ -73,6 +80,21 @@ app.include_router(files.router,           prefix="/api", tags=["files"])
 app.include_router(approvals.router,       prefix="/api", tags=["approvals"])
 app.include_router(rag.router,             prefix="/api", tags=["rag"])
 
+# Repo-graph / repository understanding
+from app.api import repo as repo_router
+app.include_router(repo_router.router,     prefix="/api", tags=["repo"])
+
+# ── Factory module (ForgeFlow AI integrated) ─────────────────────────────────
+from app.factory.api import projects as ff_projects
+from app.factory.api import agent_data as ff_agent_data
+from app.factory.api import approvals as ff_approvals
+from app.factory.api import health as ff_health
+
+app.include_router(ff_health.router,     prefix="/api/factory", tags=["factory-health"])
+app.include_router(ff_projects.router,   prefix="/api/factory", tags=["factory-projects"])
+app.include_router(ff_agent_data.router, prefix="/api/factory", tags=["factory-agent-data"])
+app.include_router(ff_approvals.router,  prefix="/api/factory", tags=["factory-approvals"])
+
 # ── Serve frontend ────────────────────────────────────────────────────────────
 _FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -83,6 +105,7 @@ if _FRONTEND.exists():
     async def serve_index():
         return FileResponse(str(_FRONTEND / "index.html"))
 
+    @app.get("/factory", include_in_schema=False)
     @app.get("/login", include_in_schema=False)
     @app.get("/signup", include_in_schema=False)
     @app.get("/about", include_in_schema=False)

@@ -4,18 +4,36 @@
  */
 
 // ── Page Router ────────────────────────────────────────────────────────────────
-const PAGES = ['landing', 'about', 'signup', 'login', 'chat'];
+const PAGES = ['landing', 'about', 'signup', 'login', 'chat', 'factory'];
 
 function showPage(name) {
   PAGES.forEach(p => {
     const el = document.getElementById(`page-${p}`);
     if (el) el.classList.toggle('active', p === name);
   });
-  document.body.style.overflow = name === 'chat' ? 'hidden' : '';
+  document.body.style.overflow = (name === 'chat' || name === 'factory') ? 'hidden' : '';
   if (name === 'chat') initChat();
   if (name === 'landing') checkHealthBadge();
   history.pushState({ page: name }, '', '#' + name);
 }
+
+function showFactory() {
+  if (!Auth.loggedIn()) { showPage('login'); return; }
+  showPage('factory');
+}
+
+// Factory iframe → shell messages (session expiry / return to chat)
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type === 'cp-session-expired') {
+    Auth.clear();
+    localStorage.removeItem('cp_conv');
+    chatState.initialized = false; chatState.convId = null; chatState.taskId = null;
+    showPage('login');
+    showToast('Session expired — please sign in again.', 'warn');
+  }
+  if (d.type === 'cp-show-chat') showPage('chat');
+});
 
 window.addEventListener('popstate', e => {
   showPage(e.state?.page || 'landing');
@@ -34,7 +52,7 @@ const Auth = {
 document.addEventListener('DOMContentLoaded', () => {
   const hash = location.hash.replace('#', '') || 'landing';
   const page = PAGES.includes(hash) ? hash : 'landing';
-  if (page === 'chat' && !Auth.loggedIn()) {
+  if ((page === 'chat' || page === 'factory') && !Auth.loggedIn()) {
     showPage('login');
   } else {
     showPage(page);

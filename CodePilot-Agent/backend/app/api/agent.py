@@ -43,6 +43,8 @@ def _task_dict(t: AgentTask) -> dict:
         "final_response": t.final_response,
         "error_message": t.error_message,
         "plan": json.loads(t.plan_json or "[]"),
+        "tokens_in": getattr(t, "tokens_in", 0) or 0,
+        "tokens_out": getattr(t, "tokens_out", 0) or 0,
     }
 
 
@@ -177,3 +179,77 @@ def _run_agent(task_id: str):
         event_bus.publish(task_id, "task_failed", {"error": str(exc)})
     finally:
         db.close()
+
+
+# ── Compaction endpoint ───────────────────────────────────────────────────────
+
+class CompactRequest(BaseModel):
+    conversation_id: str
+    force: bool = False
+
+
+@router.post("/agent/compact")
+def compact_conversation(
+    body: CompactRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """
+    Explicitly trigger context compaction on the given conversation.
+    Returns the generated summary and stats.  The full message history
+    is preserved in the database; only the in-memory context is compacted
+    for future agent calls.
+
+    The LLM is called once to generate the summary (uses the active provider).
+    """
+    from app.models import Conversation, Message
+    from app.agent.compactor import compact_messages, needs_compaction
+    from app.agent.llm_client import llm_client
+
+    conv = db.query(Conversation).filter(
+        Conversation.id == body.conversation_id,
+    ).first()
+    if not conv:
+        raise HTTPException(404, "Conversation not found")
+    if conv.user_id is not None and conv.user_id != user.id:
+        raise HTTPException(403, "This conversation belongs to another user")
+
+    messages = [
+        {"role": m.role, "content": m.content}
+        for m in conv.messages
+    ]
+
+    if not body.force and not needs_compaction(messages):
+        return {
+            "compacted": False,
+            "reason": "Context is within limits — no compaction needed. Use force=true to compact anyway.",
+            "message_count": len(messages),
+        }
+
+    def _llm_sum(msgs):
+        r = llm_client.chat(msgs, bypass_semaphore=True, max_tokens=400, temperature=0.3)
+        return r.get("content") or ""
+
+    cr = compact_messages(messages, _llm_sum, force=body.force)
+
+    # Persist the summary as a system message in the DB so it survives restarts
+    if cr.summary_text:
+        summary_msg = Message(
+            conversation_id=body.conversation_id,
+            role="system",
+            content=(
+                "[CONTEXT SUMMARY — conversation compacted]\n\n"
+                + cr.summary_text
+            ),
+            message_type="compaction_summary",
+        )
+        db.add(summary_msg)
+        db.commit()
+
+    return {
+        "compacted": True,
+        "original_message_count": cr.original_count,
+        "retained_verbatim": cr.retained_verbatim,
+        "tokens_saved": cr.tokens_saved,
+        "summary": cr.summary_text,
+    }

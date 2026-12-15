@@ -53,6 +53,8 @@ def _migrate(engine):
     migrations = [
         # (table, column, ddl_type)
         ("conversations", "user_id", "VARCHAR(64)"),
+        ("agent_tasks",   "tokens_in",  "INTEGER DEFAULT 0"),
+        ("agent_tasks",   "tokens_out", "INTEGER DEFAULT 0"),
     ]
 
     with engine.connect() as conn:

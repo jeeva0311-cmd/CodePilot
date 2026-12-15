@@ -230,6 +230,7 @@
       <button class="sf-btn active" data-view="chat" onclick="switchSidebarView('chat')"><span class="sf-icon">💬</span>Chat</button>
       <button class="sf-btn" data-view="files" onclick="switchSidebarView('files')"><span class="sf-icon">📁</span>Files</button>
       <button class="sf-btn" onclick="openSettings()"><span class="sf-icon">⚙</span>Settings</button>
+      <button class="sf-btn" onclick="showFactory()"><span class="sf-icon">🏭</span>Factory</button>
       <button class="sf-btn nav-home" onclick="showPage('landing')"><span class="sf-icon">🏠</span>Home</button>
     </div>
   </aside>
@@ -330,6 +331,13 @@
     </div>
   </div>
 </div><!-- #page-chat -->
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     FACTORY — ForgeFlow AI multi-agent software factory (integrated)
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="page-factory" class="page page-factory">
+  <iframe id="factory-frame" src="/static/factory.html" title="ForgeFlow Factory"></iframe>
+</div>
 
 <!-- Settings modal -->
 <div id="settings-overlay">

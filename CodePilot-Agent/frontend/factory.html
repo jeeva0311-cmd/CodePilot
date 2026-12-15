@@ -1,0 +1,653 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ForgeFlow Factory â€” CodePilot</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--card:#1c2128;--hover:#21262d;--bdr:#30363d;--bdr2:#21262d;
+--acc:#58a6ff;--acc-dim:rgba(88,166,255,.14);--grn:#3fb950;--grn-d:rgba(63,185,80,.15);
+--red:#f85149;--red-d:rgba(248,81,73,.15);--amb:#d29922;--amb-d:rgba(210,153,34,.18);
+--pur:#bc8cff;--txt:#e6edf3;--txt2:#8b949e;--txt3:#484f58;
+--font:'JetBrains Mono','Consolas',monospace;--ui:'Inter',-apple-system,'Segoe UI',sans-serif}
+
+/* Auth overlay */
+#auth-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:999;display:flex;align-items:center;justify-content:center}
+.auth-box{background:var(--panel);border:1px solid var(--bdr);border-radius:12px;padding:32px;width:360px;max-width:95vw}
+.auth-box h2{font-size:18px;font-weight:700;margin-bottom:4px}
+.auth-box p{font-size:11px;color:var(--txt2);margin-bottom:20px}
+.auth-tabs{display:flex;gap:0;margin-bottom:20px;border-bottom:1px solid var(--bdr)}
+.auth-tab{flex:1;padding:8px;background:none;border:none;color:var(--txt2);font-size:12px;cursor:pointer;border-bottom:2px solid transparent}
+.auth-tab.active{color:var(--acc);border-bottom-color:var(--acc)}
+.auth-in{width:100%;padding:9px 12px;background:var(--bg);border:1px solid var(--bdr);border-radius:6px;color:var(--txt);font-size:13px;margin-bottom:10px}
+.auth-in:focus{outline:none;border-color:var(--acc)}
+.auth-btn{width:100%;padding:10px;background:var(--acc);border:none;border-radius:6px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;margin-top:4px}
+.auth-btn:disabled{opacity:.5;cursor:not-allowed}
+.auth-err{font-size:11px;color:var(--red);min-height:16px;margin-bottom:6px}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:var(--ui);font-size:13px;color:var(--txt);background:var(--bg);overflow-x:hidden}
+#app{display:flex;height:100vh;overflow:hidden}
+
+/* Sidebar */
+#sb{width:230px;min-width:230px;background:var(--panel);border-right:1px solid var(--bdr);display:flex;flex-direction:column}
+.logo{display:flex;gap:8px;align-items:center;padding:13px}
+.logo-mk{width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#1f6feb,#58a6ff);display:flex;align-items:center;justify-content:center;font-size:14px}
+.logo-tx{font-size:13px;font-weight:700;line-height:1.2}
+.logo-tx small{font-size:9px;color:var(--txt2);display:block;font-weight:400}
+#btn-new{margin:8px;width:calc(100% - 16px);padding:7px;background:var(--acc);color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer}
+#btn-new:hover{background:#79c0ff}
+.sb-sec{padding:8px 10px 0}
+.sb-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--txt3);padding:0 4px 5px}
+#proj-list{flex:1;overflow-y:auto;padding:0 5px}
+.proj{padding:7px 8px;border-radius:6px;cursor:pointer;color:var(--txt2);font-size:11px;transition:background .1s;position:relative}
+.proj:hover{background:var(--hover);color:var(--txt)}
+.proj.active{background:var(--acc-dim);color:var(--acc)}
+.proj .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj .del{opacity:0;position:absolute;right:6px;background:none;border:none;color:var(--red);cursor:pointer;font-size:10px}
+.proj:hover .del{opacity:1}
+#sb-foot{border-top:1px solid var(--bdr2);padding:8px 6px;display:flex;gap:3px}
+.sfb{flex:1;padding:6px 3px;background:none;border:none;color:var(--txt2);cursor:pointer;font-size:10px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:6px}
+.sfb:hover{background:var(--hover);color:var(--acc)}
+
+/* Main */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#top{height:44px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;padding:0 13px;gap:8px;background:var(--panel);flex-shrink:0}
+#top-title{font-size:13px;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{padding:2px 9px;border-radius:20px;font-size:9px;font-weight:700;flex-shrink:0}
+.b-ok{background:var(--grn-d);color:var(--grn)}
+.b-warn{background:var(--amb-d);color:var(--amb)}
+.b-err{background:var(--red-d);color:var(--red)}
+.b-idle{background:var(--card);color:var(--txt3)}
+
+#content{flex:1;overflow-y:auto;padding:18px 20px}
+
+/* New project form */
+.np{max-width:640px;margin:30px auto;background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:26px}
+.np h2{font-size:18px;font-weight:700;margin-bottom:6px}
+.np p{font-size:12px;color:var(--txt2);margin-bottom:16px}
+.np-in{width:100%;padding:9px 12px;background:var(--panel);border:1px solid var(--bdr);border-radius:6px;color:var(--txt);font-size:13px;margin-bottom:12px}
+.np-in:focus{outline:none;border-color:var(--acc)}
+.np-ta{width:100%;min-height:90px;padding:9px 12px;background:var(--panel);border:1px solid var(--bdr);border-radius:6px;color:var(--txt);font-size:13px;resize:vertical;margin-bottom:12px;font-family:var(--ui)}
+.np-ta:focus{outline:none;border-color:var(--acc)}
+.np-btn{padding:9px 22px;background:var(--acc);border:none;border-radius:6px;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+.np-btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* Project workspace */
+.pw-head{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.pw-title{font-size:17px;font-weight:700}
+.stages{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:16px}
+.stage{padding:4px 12px;border-radius:20px;font-size:10px;font-weight:700;background:var(--card);color:var(--txt3);border:1px solid var(--bdr)}
+.stage.active{background:var(--acc-dim);color:var(--acc);border-color:var(--acc)}
+.stage.done{background:var(--grn-d);color:var(--grn)}
+.stage.err{background:var(--red-d);color:var(--red)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:14px;overflow:hidden}
+.card h3{font-size:12px;font-weight:700;color:var(--txt2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+pre.code{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;padding:10px;font-family:var(--font);font-size:11px;color:var(--txt2);max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.ag-row{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--panel);border-radius:6px;margin-bottom:4px;font-size:11px}
+.ag-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.ag-dot.run{background:var(--acc);animation:p 1.1s infinite}
+.ag-dot.done{background:var(--grn)}
+.ag-dot.fail{background:var(--red)}
+.ag-dot.idle{background:var(--txt3)}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.35}}
+.req-item{padding:7px 9px;background:var(--panel);border-radius:6px;margin-bottom:5px;font-size:11px;border-left:3px solid var(--acc)}
+.arch-item{font-size:11px;color:var(--txt2);line-height:1.7;padding:4px 0;border-bottom:1px solid var(--bdr2)}
+.file-item{display:flex;gap:7px;align-items:center;padding:5px 7px;background:var(--panel);border-radius:5px;margin-bottom:3px;font-size:10.5px}
+.fb{padding:1px 6px;border-radius:3px;font-size:9px;font-weight:700;flex-shrink:0}
+.fb-c{background:var(--grn-d);color:var(--grn)}
+.fb-m{background:var(--acc-dim);color:var(--acc)}
+.test-row{display:flex;gap:7px;align-items:center;padding:5px 7px;background:var(--panel);border-radius:5px;margin-bottom:3px;font-size:10.5px}
+.tb-pass{color:var(--grn)}.tb-fail{color:var(--red)}.tb-skip{color:var(--amb)}
+.doc-prev{font-size:11px;color:var(--txt2);line-height:1.7;max-height:340px;overflow:auto;white-space:pre-wrap}
+.terminal{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;padding:10px;font-family:var(--font);font-size:10.5px;color:#c9d1d9;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+.btn{padding:6px 13px;background:var(--card);border:1px solid var(--bdr);border-radius:6px;color:var(--txt2);font-size:11px;cursor:pointer}
+.btn:hover{background:var(--hover);color:var(--txt)}
+.btn-go{background:var(--grn-d);border-color:var(--grn);color:var(--grn);font-weight:700}
+.btn-stop{background:var(--red-d);border-color:var(--red);color:var(--red);font-weight:700}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+.empty{padding:40px 20px;text-align:center;color:var(--txt3);font-size:12px}
+.mono{font-family:var(--font)}
+.hidden{display:none!important}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-thumb{background:var(--bdr);border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- Auth overlay â€” shown when not logged in -->
+<div id="auth-overlay" style="display:none">
+  <div class="auth-box">
+    <h2>ðŸ­ ForgeFlow AI</h2>
+    <p>Agentic Software Factory â€” sign in to continue</p>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Sign In</button>
+      <button class="auth-tab" id="tab-signup" onclick="switchAuthTab('signup')">Create Account</button>
+    </div>
+    <!-- Login form -->
+    <div id="form-login">
+      <input class="auth-in" id="li-email" type="email" placeholder="Email" autocomplete="email">
+      <input class="auth-in" id="li-pass" type="password" placeholder="Password" autocomplete="current-password">
+      <div class="auth-err" id="li-err"></div>
+      <button class="auth-btn" id="li-btn" onclick="doLogin()">Sign In â†’</button>
+    </div>
+    <!-- Signup form -->
+    <div id="form-signup" style="display:none">
+      <input class="auth-in" id="su-email" type="email" placeholder="Email" autocomplete="email">
+      <input class="auth-in" id="su-user" type="text" placeholder="Username" autocomplete="username">
+      <input class="auth-in" id="su-pass" type="password" placeholder="Password (min 6 chars)" autocomplete="new-password">
+      <div class="auth-err" id="su-err"></div>
+      <button class="auth-btn" id="su-btn" onclick="doSignup()">Create Account â†’</button>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+
+<!-- Sidebar -->
+<aside id="sb">
+  <div class="logo"><div class="logo-mk">ðŸ­</div><div class="logo-tx">ForgeFlow AI<small>Software Factory</small></div></div>
+  <button id="btn-new" onclick="showNewProject()">ï¼‹ New Project</button>
+  <div class="sb-sec"><div class="sb-lbl">Projects</div></div>
+  <div id="proj-list"></div>
+  <div id="sb-foot">
+    <button class="sfb" onclick="showNewProject()"><span>ï¼‹</span>New</button>
+    <button class="sfb" onclick="loadProjects()"><span>â†»</span>Refresh</button>
+    <button class="sfb" onclick="backToCodePilot()" title="Back to CodePilot chat"><span>ðŸ’¬</span>Chat</button>
+  </div>
+  <div style="padding:6px 10px;font-size:9px;color:var(--txt3);border-top:1px solid var(--bdr2)" id="sb-user"></div>
+</aside>
+
+<!-- Main -->
+<div id="main">
+  <div id="top">
+    <div id="top-title">ForgeFlow AI â€” Agentic Software Factory</div>
+    <span class="badge b-idle" id="api-badge">Checkingâ€¦</span>
+    <button class="btn btn-stop hidden" id="btn-cancel" onclick="cancelWorkflow()">â¹ Cancel</button>
+  </div>
+
+  <div id="content">
+    <!-- New project view -->
+    <div id="view-new" class="np">
+      <h2>ðŸ­ Start a new software project</h2>
+      <p>Describe your software idea. Six AI agents will collaborate to build it: Requirements â†’ Design â†’ Coding â†’ Testing â†’ Debugging â†’ Documentation.</p>
+      <input class="np-in" id="np-name" placeholder="Project name (e.g. 'Task Manager CLI')">
+      <textarea class="np-ta" id="np-desc" placeholder="Describe your software idea in detail â€” features, language, any specific requirementsâ€¦"></textarea>
+      <button class="np-btn" id="np-start" onclick="startProject()">ðŸš€ Start Software Factory</button>
+    </div>
+
+    <!-- Project workspace view -->
+    <div id="view-project" class="hidden">
+      <div class="pw-head">
+        <div class="pw-title" id="pw-title">â€”</div>
+        <span class="badge b-idle" id="pw-status">idle</span>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn btn-go" id="btn-run" onclick="runWorkflow()">â–¶ Run Factory</button>
+          <button class="btn" onclick="loadProject(currentProjectId)">â†» Refresh</button>
+          <button class="btn" onclick="exportProject()">â¬‡ Export ZIP</button>
+        </div>
+      </div>
+      <div class="stages" id="stages-bar"></div>
+
+      <div class="grid">
+        <div class="card"><h3>ðŸ“‹ Requirements</h3><div id="req-list"><div class="empty">Run the factory to generate requirements.</div></div></div>
+        <div class="card"><h3>ðŸ—ï¸ Architecture</h3><div id="arch-info"><div class="empty">Architecture design will appear here.</div></div></div>
+        <div class="card"><h3>ðŸ¤– Agent Team</h3><div id="agent-team"></div></div>
+        <div class="card"><h3>ðŸ’» Generated Files</h3><div id="files-list"><div class="empty">Files will appear here after the coding agent runs.</div></div></div>
+        <div class="card"><h3>ðŸ§ª Tests</h3><div id="test-list"><div class="empty">Test results will appear here.</div></div></div>
+        <div class="card"><h3>ðŸ› Bugs & Fixes</h3><div id="bug-list"><div class="empty">No bugs detected (or not yet run).</div></div></div>
+        <div class="card"><h3>ðŸ“š Documentation</h3><div id="doc-view" class="doc-prev">Documentation will appear here.</div></div>
+        <div class="card"><h3>â± Execution Log</h3><div id="exec-log" class="terminal">No activity yet.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+const API = '/api/factory';   // ForgeFlow backend mounted inside CodePilot
+let currentProjectId = null;
+let pollTimer = null;
+
+// â”€â”€ Auth token storage â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const Auth = {
+  KEY_TOKEN: 'cp_token',
+  KEY_USER:  'cp_user',
+  get token()  { return localStorage.getItem(this.KEY_TOKEN) || ''; },
+  get user()   { try { return JSON.parse(localStorage.getItem(this.KEY_USER) || 'null'); } catch { return null; } },
+  set(token, user) {
+    localStorage.setItem(this.KEY_TOKEN, token);
+    localStorage.setItem(this.KEY_USER, JSON.stringify(user));
+  },
+  clear() {
+    localStorage.removeItem(this.KEY_TOKEN);
+    localStorage.removeItem(this.KEY_USER);
+  },
+  loggedIn() { return !!this.token; },
+};
+
+// â”€â”€ API helper â€” always sends Authorization header when logged in â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function api(path, opts={}) {
+  const headers = {'Content-Type':'application/json'};
+  if (Auth.token) headers['Authorization'] = 'Bearer ' + Auth.token;
+  const r = await fetch(API + path, {
+    ...opts,
+    headers: {...headers, ...(opts.headers||{})},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (!r.ok) {
+    let msg = 'HTTP '+r.status;
+    try { const d = await r.json(); msg = d.detail||d.error||d.message||msg; } catch{}
+    if (r.status === 401) {
+      // Session expired â€” delegate sign-in back to the CodePilot shell
+      try { parent.postMessage({ type: 'cp-session-expired' }, '*'); } catch (e) {}
+    }
+    throw new Error(msg);
+  }
+  return r.status===204 ? null : r.json();
+}
+
+// â”€â”€ Auth UI â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function showAuthOverlay(msg) {
+  document.getElementById('auth-overlay').style.display = 'flex';
+  if (msg) { document.getElementById('li-err').textContent = msg; }
+}
+function hideAuthOverlay() {
+  document.getElementById('auth-overlay').style.display = 'none';
+  document.getElementById('li-err').textContent = '';
+  document.getElementById('su-err').textContent = '';
+}
+function switchAuthTab(tab) {
+  document.getElementById('form-login').style.display  = tab==='login'  ? '' : 'none';
+  document.getElementById('form-signup').style.display = tab==='signup' ? '' : 'none';
+  document.getElementById('tab-login').classList.toggle('active',  tab==='login');
+  document.getElementById('tab-signup').classList.toggle('active', tab==='signup');
+}
+
+async function doLogin() {
+  const email = document.getElementById('li-email').value.trim();
+  const pass  = document.getElementById('li-pass').value;
+  const errEl = document.getElementById('li-err');
+  const btn   = document.getElementById('li-btn');
+  if (!email || !pass) { errEl.textContent = 'Enter email and password.'; return; }
+  errEl.textContent = '';
+  btn.disabled = true; btn.textContent = 'Signing inâ€¦';
+  try {
+    const r = await fetch(API + '/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email, password: pass}),
+    });
+    if (!r.ok) {
+      const d = await r.json();
+      errEl.textContent = d.detail || 'Login failed';
+      return;
+    }
+    const data = await r.json();
+    Auth.set(data.token, data);
+    hideAuthOverlay();
+    updateUserDisplay();
+    await loadProjects();
+    // Restore last project
+    const lastId = localStorage.getItem('ff_last_project');
+    if (lastId) loadProject(lastId).catch(()=>{});
+  } catch(e) {
+    errEl.textContent = e.message || 'Network error';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign In â†’';
+  }
+}
+
+async function doSignup() {
+  const email = document.getElementById('su-email').value.trim();
+  const user  = document.getElementById('su-user').value.trim();
+  const pass  = document.getElementById('su-pass').value;
+  const errEl = document.getElementById('su-err');
+  const btn   = document.getElementById('su-btn');
+  if (!email || !user || !pass) { errEl.textContent = 'Fill in all fields.'; return; }
+  if (pass.length < 6) { errEl.textContent = 'Password must be at least 6 characters.'; return; }
+  errEl.textContent = '';
+  btn.disabled = true; btn.textContent = 'Creating accountâ€¦';
+  try {
+    const r = await fetch(API + '/auth/signup', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email, username: user, password: pass}),
+    });
+    if (!r.ok) {
+      const d = await r.json();
+      errEl.textContent = d.detail || 'Signup failed';
+      return;
+    }
+    const data = await r.json();
+    Auth.set(data.token, data);
+    hideAuthOverlay();
+    updateUserDisplay();
+    await loadProjects();
+  } catch(e) {
+    errEl.textContent = e.message || 'Network error';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Create Account â†’';
+  }
+}
+
+function backToCodePilot() {
+  try { parent.postMessage({ type: 'cp-show-chat' }, '*'); } catch (e) {}
+}
+function doLogout() {
+  Auth.clear();
+  localStorage.removeItem('ff_last_project');
+  currentProjectId = null;
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  document.getElementById('proj-list').innerHTML = '';
+  showNewProject();
+  showAuthOverlay();
+}
+
+function updateUserDisplay() {
+  const u = Auth.user;
+  const el = document.getElementById('sb-user');
+  if (el && u) el.textContent = 'ðŸ‘¤ ' + (u.username || u.email || 'user');
+}
+
+// â”€â”€ Boot â”€â”€
+window.addEventListener('load', async () => {
+  // 1. Health check (no auth needed)
+  try {
+    const h = await fetch('/api/factory/health').then(r=>r.json());
+    const b = document.getElementById('api-badge');
+    b.className = h.api_key_configured ? 'badge b-ok' : 'badge b-err';
+    b.textContent = h.api_key_configured ? h.model : 'API key missing';
+  } catch {
+    const b = document.getElementById('api-badge');
+    b.className='badge b-err'; b.textContent='Backend offline (port 8010)';
+  }
+
+  // 2. Session is owned by the CodePilot shell â€” verify quietly
+  if (!Auth.loggedIn()) {
+    try { parent.postMessage({ type: 'cp-session-expired' }, '*'); } catch (e) {}
+    return;
+  }
+
+  // 3. Validate token with /me
+  try {
+    await fetch('/api/auth/me', {
+      headers: {'Authorization': 'Bearer ' + Auth.token}
+    }).then(async r => {
+      if (!r.ok) throw new Error('expired');
+      return r.json();
+    });
+  } catch {
+    try { parent.postMessage({ type: 'cp-session-expired' }, '*'); } catch (e) {}
+    return;
+  }
+
+  // 4. Token valid â€” show app
+  hideAuthOverlay();
+  updateUserDisplay();
+  await loadProjects();
+
+  // 5. Restore last project
+  const lastId = localStorage.getItem('ff_last_project');
+  if (lastId) {
+    try { await loadProject(lastId); } catch {}
+  }
+});
+
+async function loadProjects() {
+  try {
+    const ps = await api('/projects');
+    const el = document.getElementById('proj-list');
+    el.innerHTML = '';
+    if (!ps.length) { el.innerHTML='<div style="padding:10px;font-size:10px;color:var(--txt3)">No projects yet</div>'; return; }
+    ps.forEach(p => {
+      const d = document.createElement('div');
+      d.className='proj'+(p.id===currentProjectId?' active':'');
+      d.innerHTML=`<span class="t">${esc(p.name)}</span><button class="del" onclick="delProj('${p.id}',event)">âœ•</button>`;
+      d.onclick=(e)=>{if(!e.target.classList.contains('del'))loadProject(p.id)};
+      el.appendChild(d);
+    });
+  } catch(e) { console.error('loadProjects:', e.message); }
+}
+
+function showNewProject() {
+  currentProjectId=null;
+  document.getElementById('view-new').classList.remove('hidden');
+  document.getElementById('view-project').classList.add('hidden');
+  document.querySelectorAll('.proj').forEach(e=>e.classList.remove('active'));
+  if (pollTimer) { clearInterval(pollTimer); pollTimer=null; }
+}
+
+async function startProject() {
+  const name = document.getElementById('np-name').value.trim();
+  const desc = document.getElementById('np-desc').value.trim();
+  if (!name||!desc) { alert('Fill in name and description'); return; }
+  const btn = document.getElementById('np-start');
+  btn.disabled=true; btn.textContent='Creatingâ€¦';
+  try {
+    const p = await api('/projects', {method:'POST', body:{name, description:desc}});
+    await loadProjects();
+    await loadProject(p.id);
+    runWorkflow();
+  } catch(e) {
+    if (e.message !== 'Not authenticated') alert('Failed: '+e.message);
+  } finally {
+    btn.disabled=false; btn.textContent='ðŸš€ Start Software Factory';
+  }
+}
+
+async function loadProject(id) {
+  currentProjectId=id;
+  localStorage.setItem('ff_last_project', id);  // persist for refresh restore
+  document.getElementById('view-new').classList.add('hidden');
+  document.getElementById('view-project').classList.remove('hidden');
+  const p = await api('/projects/'+id);
+  document.getElementById('pw-title').textContent=p.name;
+  const st=document.getElementById('pw-status');
+  st.className='badge '+(p.status==='completed'?'b-ok':p.status==='running'?'b-warn':p.status==='failed'?'b-err':'b-idle');
+  st.textContent=p.status;
+  renderStages(p);
+  renderAgents(p);
+  await Promise.all([loadReqs(id), loadArch(id), loadFiles(id), loadTests(id), loadBugs(id), loadDocs(id), loadTimeline(id)]);
+  if (p.status==='running') startPolling(id);
+  else if (pollTimer) { clearInterval(pollTimer); pollTimer=null; }
+  loadProjects();
+}
+
+function renderStages(p) {
+  const stages=['requirements','architecture','planning','coding','testing','debugging','security','documentation'];
+  const cur=p.workflow_stage;
+  const bar=document.getElementById('stages-bar');
+  bar.innerHTML='';
+  stages.forEach(s=>{
+    const d=document.createElement('div');
+    const idx=stages.indexOf(s), cidx=stages.indexOf(cur);
+    d.className='stage'+(s===cur&&p.status==='running'?' active':cidx>=0&&idx<cidx?' done':p.status==='completed'?' done':'');
+    d.textContent=s;
+    bar.appendChild(d);
+  });
+}
+
+function renderAgents(p) {
+  const team=document.getElementById('agent-team');
+  const agents=[['product_analyst','ðŸ“‹ Requirements'],['architect','ðŸ—ï¸ Design'],['coder','ðŸ’» Coding'],['qa','ðŸ§ª Testing'],['debugger','ðŸž Debugging'],['docs','ðŸ“š Docs']];
+  team.innerHTML='';
+  agents.forEach(([id,label])=>{
+    const d=document.createElement('div');
+    d.className='ag-row';
+    const dotClass = p.status==='running' ? 'run' : p.status==='completed' ? 'done' : 'idle';
+    d.innerHTML=`<div class="ag-dot ${dotClass}"></div><span>${label}</span>`;
+    team.appendChild(d);
+  });
+}
+
+async function loadReqs(id) {
+  try {
+    const rs = await api('/projects/'+id+'/requirements');
+    const el=document.getElementById('req-list');
+    el.innerHTML='';
+    if(!rs.length){el.innerHTML='<div class="empty">Run the factory to generate requirements.</div>';return;}
+    rs.forEach(r=>{
+      const d=document.createElement('div');
+      d.className='req-item';
+      d.innerHTML=`<strong>${esc(r.code)}</strong> ${esc(r.title)} <span style="color:var(--txt3)">(${esc(r.kind)}, ${esc(r.priority)})</span><div style="color:var(--txt2);font-size:10px;margin-top:2px">${esc(r.description||'').slice(0,120)}</div>`;
+      el.appendChild(d);
+    });
+  } catch{}
+}
+
+async function loadArch(id) {
+  try {
+    const a = await api('/projects/'+id+'/architecture');
+    const el=document.getElementById('arch-info');
+    if(!a){el.innerHTML='<div class="empty">Not yet designed.</div>';return;}
+    el.innerHTML=`<div class="arch-item"><strong style="color:var(--txt)">Style:</strong> ${esc(a.style||'')}</div>
+      <div class="arch-item"><strong style="color:var(--txt)">Stack:</strong> ${(a.tech_stack||[]).map(t=>esc(t.name||'')).join(', ')}</div>
+      <div class="arch-item"><strong style="color:var(--txt)">Rationale:</strong> ${esc((a.rationale||'').slice(0,300))}</div>`;
+  } catch{}
+}
+
+async function loadFiles(id) {
+  try {
+    const fs = await api('/projects/'+id+'/files');
+    const el=document.getElementById('files-list');
+    el.innerHTML='';
+    if(!fs.length){el.innerHTML='<div class="empty">No files yet.</div>';return;}
+    fs.forEach(f=>{
+      const d=document.createElement('div');
+      d.className='file-item';
+      d.innerHTML=`<span class="fb fb-c">${f.created_by==='coder'?'gen':f.created_by}</span><span class="mono" style="color:var(--txt2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.path)}</span><span style="color:var(--txt3)">${f.size}b</span>`;
+      d.title='Click to view content';
+      d.style.cursor='pointer';
+      d.onclick=async()=>{
+        const c=await api('/projects/'+id+'/files/content?path='+encodeURIComponent(f.path));
+        const w=document.createElement('div');
+        w.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;display:flex;align-items:center;justify-content:center';
+        w.innerHTML='<div style="background:var(--panel);border:1px solid var(--bdr);border-radius:10px;width:640px;max-width:92vw;max-height:80vh;overflow:auto;padding:16px"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="mono" style="font-size:11px;color:var(--txt2)">'+esc(f.path)+'</span><button class="btn" onclick="this.closest(\'div\').parentElement.remove()">âœ•</button></div><pre class="code" style="max-height:60vh">'+esc(c.content)+'</pre></div>';
+        w.onclick=e=>{if(e.target===w)w.remove()};
+        document.body.appendChild(w);
+      };
+      el.appendChild(d);
+    });
+  } catch{}
+}
+
+async function loadTests(id) {
+  try {
+    const ts = await api('/projects/'+id+'/tests');
+    const el=document.getElementById('test-list');
+    el.innerHTML='';
+    if(!ts.length){el.innerHTML='<div class="empty">No tests yet.</div>';return;}
+    ts.forEach(t=>{
+      const d=document.createElement('div');
+      d.className='test-row';
+      const cls=t.status==='passed'?'tb-pass':t.status==='failed'?'tb-fail':'tb-skip';
+      d.innerHTML=`<span class="${cls}">${t.status==='passed'?'âœ“':t.status==='failed'?'âœ—':'â—‹'}</span><span style="flex:1" class="mono">${esc(t.name)}</span><span style="color:var(--txt3);font-size:9px">${esc(t.linked_requirement||'')}</span>`;
+      el.appendChild(d);
+    });
+  } catch{}
+}
+
+async function loadBugs(id) {
+  try {
+    const bs = await api('/projects/'+id+'/bugs');
+    const el=document.getElementById('bug-list');
+    el.innerHTML='';
+    if(!bs.length){el.innerHTML='<div class="empty">No bugs detected.</div>';return;}
+    bs.forEach(b=>{
+      const d=document.createElement('div');
+      d.className='test-row';
+      const col=b.status==='fixed'?'var(--grn)':b.status==='unresolved'?'var(--red)':'var(--amb)';
+      d.innerHTML=`<span style="color:${col};font-weight:700">${b.status==='fixed'?'âœ“':b.status==='unresolved'?'âœ—':'ðŸ”§'}</span><span style="flex:1">${esc(b.title||'bug')}</span><span style="color:var(--txt3);font-size:9px">attempts: ${b.fix_attempts}</span>`;
+      el.appendChild(d);
+    });
+  } catch{}
+}
+
+async function loadDocs(id) {
+  try {
+    const ds = await api('/projects/'+id+'/docs');
+    const el=document.getElementById('doc-view');
+    const readme=ds.find(d=>d.doc_type==='readme');
+    el.textContent=readme?readme.content.slice(0,4000):'No documentation yet.';
+  } catch{}
+}
+
+async function loadTimeline(id) {
+  try {
+    const ts = await api('/projects/'+id+'/timeline');
+    const el=document.getElementById('exec-log');
+    if(!ts.length){el.textContent='No activity yet.';return;}
+    el.textContent=ts.map(t=>`[${t.created_at||''}] ${t.agent_name} Â· ${t.action} â†’ ${t.status} (${(t.duration_seconds||0).toFixed(1)}s)\n  ${t.output_summary||''}`).join('\n');
+    el.scrollTop=el.scrollHeight;
+  } catch{}
+}
+
+function startPolling(id) {
+  if (pollTimer) clearInterval(pollTimer);
+  const btn=document.getElementById('btn-cancel');
+  btn.classList.remove('hidden');
+  pollTimer=setInterval(async()=>{
+    try {
+      const p=await api('/projects/'+id);
+      const st=document.getElementById('pw-status');
+      st.className='badge '+(p.status==='completed'?'b-ok':p.status==='running'?'b-warn':p.status==='failed'?'b-err':'b-idle');
+      st.textContent=p.status;
+      renderStages(p); renderAgents(p);
+      await Promise.all([loadReqs(id),loadArch(id),loadFiles(id),loadTests(id),loadBugs(id),loadDocs(id),loadTimeline(id)]);
+      if(p.status!=='running'){clearInterval(pollTimer);pollTimer=null;btn.classList.add('hidden');loadProjects();}
+    } catch{}
+  }, 5000);
+}
+
+async function runWorkflow() {
+  if(!currentProjectId)return;
+  const btn=document.getElementById('btn-run');
+  btn.disabled=true;btn.textContent='Startingâ€¦';
+  try {
+    await api(`/projects/${currentProjectId}/workflow/start`,{method:'POST'});
+    startPolling(currentProjectId);
+    btn.textContent='â–¶ Runningâ€¦';
+  } catch(e){
+    if (e.message !== 'Not authenticated') alert('Failed to start: '+e.message);
+  }
+  setTimeout(()=>{btn.disabled=false;btn.textContent='â–¶ Run Factory';},2000);
+}
+
+async function cancelWorkflow() {
+  if(!currentProjectId)return;
+  try{
+    await api(`/projects/${currentProjectId}/workflow/cancel`,{method:'POST'});
+    if(pollTimer){clearInterval(pollTimer);pollTimer=null;}
+    document.getElementById('btn-cancel').classList.add('hidden');
+    loadProject(currentProjectId);
+  }catch(e){alert(e.message)}
+}
+
+async function delProj(id,e) {
+  e.stopPropagation();
+  if(!confirm('Delete this project and all generated files?'))return;
+  try{
+    await api('/projects/'+id,{method:'DELETE'});
+    if(currentProjectId===id){
+      currentProjectId=null;
+      localStorage.removeItem('ff_last_project');
+      showNewProject();
+    }
+    loadProjects();
+  }catch(err){alert(err.message)}
+}
+
+function exportProject() {
+  if(!currentProjectId)return;
+  // Include auth token as query param for direct download
+  window.open(`${API}/projects/${currentProjectId}/export?token=${encodeURIComponent(Auth.token)}`,'_blank');
+}
+
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+</script>
+</body>
+</html>
+
