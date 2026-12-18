@@ -12,6 +12,7 @@ from app.factory.db import SessionLocal
 from app.factory.models import AgentExecution, ProjectMemory
 from app.factory.services.event_bus import event_bus
 from app.factory.agents.llm_client import llm_client
+from app.agent.model_router import AGENT_TASK_TYPE_MAP
 
 logger = logging.getLogger("forgeflow.agents")
 
@@ -24,6 +25,7 @@ class BaseAgent:
     icon: str = "🤖"
     role: str = ""
     responsibilities: list = []
+    task_type: Optional[str] = None
 
     def __init__(self, project_id: str, db: Optional[Session] = None):
         self.project_id = project_id
@@ -87,13 +89,51 @@ class BaseAgent:
     def _emit(self, event_type: str, data: dict):
         event_bus.publish(self.project_id, event_type, {"agent": self.name, **data})
 
+    def _resolved_task_type(self) -> str:
+        return self.task_type or AGENT_TASK_TYPE_MAP.get(self.name, "coding")
+
+    @staticmethod
+    def repo_context_block(project) -> str:
+        """Format existing repository scan & analysis context when enhancing an imported codebase."""
+        if getattr(project, "project_mode", "new") != "import":
+            return ""
+        ra = getattr(project, "repo_analysis", None) or {}
+        if not ra:
+            return ""
+        import json as _json
+        scan = ra.get("scan") or {}
+        parts = [
+            "=== EXISTING REPOSITORY CONTEXT (ENHANCEMENT MODE) ===",
+            f"Source: {getattr(project, 'source_type', '')} ({getattr(project, 'source_path', '')})",
+            f"Primary language: {scan.get('primary_language', 'unknown')} · Files: {scan.get('file_count', 0)}",
+            f"Entry points: {', '.join(scan.get('entry_points') or []) or 'none detected'}",
+            f"Existing test files: {', '.join(scan.get('test_files') or []) or 'none detected'}",
+        ]
+        if ra.get("summary"):
+            parts.append(f"Current codebase summary: {ra['summary']}")
+        if ra.get("missing_features"):
+            parts.append("Missing features: " + _json.dumps(ra["missing_features"][:10]))
+        if ra.get("bugs_detected"):
+            parts.append("Bugs detected: " + _json.dumps(ra["bugs_detected"][:10]))
+        if ra.get("technical_debt"):
+            parts.append("Technical debt: " + _json.dumps(ra["technical_debt"][:10]))
+        if ra.get("risk_areas"):
+            parts.append("High-impact / risk areas to preserve: " + _json.dumps(ra["risk_areas"][:10]))
+        if scan.get("graph_summary"):
+            parts.append("Repository structure & imports:\n" + str(scan["graph_summary"])[:2500])
+        parts.append("=== END EXISTING REPOSITORY CONTEXT ===")
+        return "\n".join(parts)
+
     def ask_llm_json(self, user_prompt: str, temperature: float = 0.3, max_tokens: int = None) -> dict:
         """Standard JSON-mode call with this agent's system prompt."""
         messages = [
             {"role": "system", "content": self.system_prompt()},
             {"role": "user", "content": user_prompt},
         ]
-        result, tin, tout = llm_client.chat_json(messages, temperature=temperature, max_tokens=max_tokens)
+        result, tin, tout = llm_client.chat_json(
+            messages, temperature=temperature, max_tokens=max_tokens,
+            task_type=self._resolved_task_type(),
+        )
         return {"data": result, "tokens_in": tin, "tokens_out": tout}
 
     def ask_llm_text(self, user_prompt: str, temperature: float = 0.3, max_tokens: int = None) -> str:
@@ -102,7 +142,10 @@ class BaseAgent:
             {"role": "system", "content": self.system_prompt()},
             {"role": "user", "content": user_prompt},
         ]
-        result = llm_client.chat(messages, temperature=temperature, max_tokens=max_tokens)
+        result = llm_client.chat(
+            messages, temperature=temperature, max_tokens=max_tokens,
+            task_type=self._resolved_task_type(),
+        )
         return result.get("content") or ""
 
     def execute(self, **kwargs) -> dict:

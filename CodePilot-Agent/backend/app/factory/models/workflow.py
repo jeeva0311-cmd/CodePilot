@@ -15,7 +15,14 @@ class Workflow(Base):
     id = Column(String, primary_key=True, default=_uuid)
     project_id = Column(String, nullable=False, index=True)
     current_stage = Column(String(48), default="requirements")  # see STAGES
-    status = Column(String(24), default="idle")   # idle|running|paused|awaiting_approval|completed|failed|cancelled
+    status = Column(String(24), default="idle")   # idle|running|paused|stopped|awaiting_approval|completed|failed|cancelled
+    execution_mode = Column(String(24), default="auto")  # auto|sequential|selected
+    selected_stages = Column(JSON, default=list)
+    skip_stages = Column(JSON, default=list)
+    skipped_stages = Column(JSON, default=list)
+    stage_decisions = Column(JSON, default=dict)
+    stop_after_stage = Column(String(48), default="")
+    checkpoint_thread_id = Column(String(64), default="")
     step_count = Column(Integer, default=0)
     started_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)

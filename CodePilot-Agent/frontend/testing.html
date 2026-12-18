@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>CodePilot · Autonomous E2E Testing &amp; Self-Healing Dashboard</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--card:#1c2128;--hover:#21262d;--bdr:#30363d;--bdr2:#21262d;
+  --txt:#e6edf3;--txt2:#8b949e;--txt3:#6e7681;
+  --acc:#58a6ff;--acc-d:rgba(88,166,255,.15);
+  --grn:#3fb950;--grn-d:rgba(63,185,80,.15);
+  --red:#f85149;--red-d:rgba(248,81,73,.15);
+  --amb:#d29922;--amb-d:rgba(210,153,34,.15);
+  --pur:#bc8cff;--pur-d:rgba(188,140,255,.15);
+  --font:'JetBrains Mono','Cascadia Code',monospace;
+  --ui:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:var(--ui);font-size:13px;min-height:100vh;display:flex;flex-direction:column}
+header.topbar{display:flex;align-items:center;gap:10px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--bdr);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.brand-mk{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#3fb950,#58a6ff);display:flex;align-items:center;justify-content:center;color:#0d1117;font-weight:800}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.btn{padding:6px 12px;background:var(--card);border:1px solid var(--bdr);border-radius:6px;color:var(--txt2);font-size:11.5px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--hover);color:var(--txt)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-go{background:var(--grn-d);border-color:var(--grn);color:var(--grn)}
+.btn-warn{background:var(--amb-d);border-color:var(--amb);color:var(--amb)}
+.btn-acc{background:var(--acc-d);border-color:var(--acc);color:var(--acc)}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:20px;font-size:10.5px;font-weight:700}
+.b-ok{background:var(--grn-d);color:var(--grn)}
+.b-warn{background:var(--amb-d);color:var(--amb)}
+.b-err{background:var(--red-d);color:var(--red)}
+.b-pur{background:var(--pur-d);color:var(--pur)}
+.b-idle{background:var(--card);color:var(--txt3);border:1px solid var(--bdr)}
+
+main.wrap{max-width:1360px;width:100%;margin:0 auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;flex:1}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:14px}
+.card h2{font-size:11.5px;font-weight:700;color:var(--txt2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+
+.run-item{padding:8px 10px;border-radius:7px;background:var(--panel);border:1px solid var(--bdr2);cursor:pointer;margin-bottom:6px;transition:border-color .15s}
+.run-item:hover,.run-item.active{border-color:var(--acc)}
+.run-item .ri-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;font-weight:600}
+.run-item .ri-sub{font-size:10px;color:var(--txt3);margin-top:3px;font-family:var(--font)}
+
+.ctrl-grid{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chk-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:var(--panel);border:1px solid var(--bdr2);border-radius:6px;font-size:11.5px;cursor:pointer}
+.chk-chip input{accent-color:var(--acc)}
+.sel-in{padding:6px 9px;background:var(--panel);border:1px solid var(--bdr);border-radius:6px;color:var(--txt);font-size:11.5px}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--bdr2);border-radius:8px;padding:10px 12px}
+.kpi-num{font-size:20px;font-weight:800;font-family:var(--font)}
+.kpi-lbl{font-size:10px;color:var(--txt2);text-transform:uppercase;letter-spacing:.05em;margin-top:2px}
+
+/* Modern Web Guidance: accessible tabs & responsive table */
+.tablist{display:flex;gap:4px;border-bottom:1px solid var(--bdr);margin-bottom:12px;overflow-x:auto}
+.tablist [role="tab"]{position:relative;flex:none;padding:8px 14px;background:none;border:none;color:var(--txt2);font-size:12px;font-weight:600;cursor:pointer}
+.tablist [role="tab"]:hover{color:var(--txt)}
+.tablist [role="tab"][aria-selected="true"]{color:var(--acc)}
+.tablist [role="tab"][aria-selected="true"]::after{content:"";position:absolute;inset:auto 0 -1px 0;border-bottom:2px solid var(--acc)}
+
+.table-wrapper{overflow:auto;max-inline-size:100%;max-block-size:min(480px,62vh);container-type:inline-size;border:1px solid var(--bdr2);border-radius:8px}
+table.responsive-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+table.responsive-table caption{text-align:left;font-size:11px;color:var(--txt3);padding:8px 10px}
+table.responsive-table thead{position:sticky;inset-block-start:0;z-index:2;background:var(--panel)}
+table.responsive-table th,table.responsive-table td{padding:8px 10px;border-bottom:1px solid var(--bdr2);text-align:left;vertical-align:top}
+table.responsive-table th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--txt2)}
+table.responsive-table tbody th{position:sticky;inset-inline-start:0;background:var(--card);font-family:var(--font);font-weight:600;z-index:1}
+@container (width < 640px){
+  table.responsive-table,table.responsive-table thead,table.responsive-table tbody,table.responsive-table tr,table.responsive-table th,table.responsive-table td{display:block}
+  table.responsive-table thead{display:none}
+  table.responsive-table tr{margin-block-end:10px;border:1px solid var(--bdr);border-radius:6px;background:var(--panel)}
+  table.responsive-table tbody th{position:sticky;inset-block-start:0;background:var(--hover)}
+  table.responsive-table td[data-label]::before{content:attr(data-label) ": ";font-weight:700;color:var(--txt2)}
+}
+
+.repair-card{background:var(--panel);border:1px solid var(--bdr);border-radius:8px;padding:12px;margin-bottom:10px}
+pre.mono-box{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;padding:10px;font-family:var(--font);font-size:11px;color:var(--txt2);overflow:auto;max-height:260px;white-space:pre-wrap;word-break:break-word}
+.dl-add{color:#3fb950;display:block}
+.dl-del{color:#f85149;display:block}
+.dl-hdr{color:#58a6ff;display:block}
+dialog.ff-dialog{margin:auto;background:var(--panel);color:var(--txt);border:1px solid var(--bdr);border-radius:10px;width:820px;max-width:95vw;max-height:88vh;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.65);overflow:auto}
+dialog.ff-dialog::backdrop{background:rgba(0,0,0,.74)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.hidden{display:none!important}
+.shot-img{max-width:100%;border:1px solid var(--bdr);border-radius:6px;margin-top:6px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mk">QA</div>
+    <div>Autonomous E2E Testing &amp; Self-Healing</div>
+  </div>
+  <span class="badge b-idle" id="run-status-badge">Ready</span>
+  <span id="phase-label" style="font-size:11px;color:var(--txt2)"></span>
+  <div class="nav-right">
+    <button type="button" class="btn btn-go" id="btn-start-e2e" onclick="startE2ERun()">Run Autonomous E2E</button>
+    <button type="button" class="btn btn-warn hidden" id="btn-stop-e2e" onclick="stopE2ERun()">Stop</button>
+    <button type="button" class="btn btn-go hidden" id="btn-resume-e2e" onclick="resumeE2ERun()">Resume Checkpoint</button>
+    <button type="button" class="btn btn-acc hidden" id="btn-rerun-failed" onclick="rerunFailed()">Re-run Failed</button>
+    <button type="button" class="btn" onclick="loadRuns()">Refresh</button>
+    <button type="button" class="btn" onclick="goChat()">Chat</button>
+    <button type="button" class="btn" onclick="goFactory()">Factory</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" aria-label="Test suite configuration">
+    <h2>Suite &amp; Self-Healing Configuration</h2>
+    <div class="ctrl-grid">
+      <label class="chk-chip"><input type="checkbox" class="suite-chk" value="backend" checked> Backend API</label>
+      <label class="chk-chip"><input type="checkbox" class="suite-chk" value="api_integration" checked> API Integration</label>
+      <label class="chk-chip"><input type="checkbox" class="suite-chk" value="frontend" checked> Frontend Playwright</label>
+      <label class="chk-chip"><input type="checkbox" class="suite-chk" value="journeys" checked> Complete User Journeys</label>
+      <label class="chk-chip"><input type="checkbox" id="cfg-auto-heal" checked> Auto-Heal Bugs</label>
+      <label style="font-size:11px;color:var(--txt2);display:inline-flex;align-items:center;gap:6px">
+        Journey Mode:
+        <select id="cfg-journey-mode" class="sel-in">
+          <option value="fast">Fast UI + API Journeys</option>
+          <option value="full">Full Live LLM Journeys</option>
+        </select>
+      </label>
+      <label style="font-size:11px;color:var(--txt2);display:inline-flex;align-items:center;gap:6px">
+        Max Heal Cycles:
+        <input id="cfg-max-heal" class="sel-in" type="number" min="0" max="5" value="2" style="width:60px">
+      </label>
+      <label style="font-size:11px;color:var(--txt2);display:inline-flex;align-items:center;gap:6px;flex:1;min-width:210px">
+        Target URL:
+        <input id="cfg-target-url" class="sel-in" type="url" value="" placeholder="Auto (current origin)" style="flex:1">
+      </label>
+    </div>
+  </section>
+
+  <div class="kpis" aria-label="Run summary metrics">
+    <div class="kpi"><div class="kpi-num" id="kpi-total">0</div><div class="kpi-lbl">Total Tests</div></div>
+    <div class="kpi"><div class="kpi-num" id="kpi-passed" style="color:var(--grn)">0</div><div class="kpi-lbl">Passed</div></div>
+    <div class="kpi"><div class="kpi-num" id="kpi-failed" style="color:var(--red)">0</div><div class="kpi-lbl">Failed</div></div>
+    <div class="kpi"><div class="kpi-num" id="kpi-fixed" style="color:var(--pur)">0</div><div class="kpi-lbl">Auto-Fixed</div></div>
+    <div class="kpi"><div class="kpi-num" id="kpi-blocked" style="color:var(--amb)">0</div><div class="kpi-lbl">Human Blockers</div></div>
+    <div class="kpi"><div class="kpi-num" id="kpi-dur">0.0s</div><div class="kpi-lbl">Duration</div></div>
+  </div>
+
+  <div class="layout">
+    <aside class="card" aria-label="Recent test runs">
+      <h2>Execution History</h2>
+      <div id="runs-list"><div style="font-size:11px;color:var(--txt3)">Loading runs…</div></div>
+    </aside>
+
+    <section class="card" aria-label="Run details">
+      <div id="run-summary-line" style="font-size:12px;color:var(--txt2);margin-bottom:10px">Select or launch an Autonomous E2E run to inspect test cases, evidence, and repairs.</div>
+
+      <div class="tablist" role="tablist" aria-label="Testing inspection views">
+        <button type="button" role="tab" id="ttab-cases" aria-selected="true" onclick="switchTab('cases')">Test Cases</button>
+        <button type="button" role="tab" id="ttab-repairs" aria-selected="false" onclick="switchTab('repairs')">Bugs &amp; Self-Healing</button>
+        <button type="button" role="tab" id="ttab-logs" aria-selected="false" onclick="switchTab('logs')">Live Execution Log</button>
+      </div>
+
+      <div id="tpanel-cases" role="tabpanel" aria-labelledby="ttab-cases">
+        <div tabindex="0" role="region" aria-labelledby="cases-cap" class="table-wrapper">
+          <table class="responsive-table">
+            <caption id="cases-cap">Executed frontend, backend, integration, and user-journey checks</caption>
+            <thead>
+              <tr>
+                <th scope="col">Test Case</th>
+                <th scope="col">Suite</th>
+                <th scope="col">Status</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Duration</th>
+                <th scope="col">Evidence</th>
+              </tr>
+            </thead>
+            <tbody id="cases-tbody">
+              <tr><td colspan="6" style="color:var(--txt3)">No test cases yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tpanel-repairs" role="tabpanel" aria-labelledby="ttab-repairs" hidden>
+        <div id="repairs-list"><div style="font-size:11.5px;color:var(--txt3)">No autonomous bug repairs recorded for this run yet.</div></div>
+      </div>
+
+      <div id="tpanel-logs" role="tabpanel" aria-labelledby="ttab-logs" hidden>
+        <pre class="mono-box" id="live-log" style="max-height:460px">Waiting for run events…</pre>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="case-dialog" class="ff-dialog" aria-labelledby="cd-title">
+  <div class="dlg-head">
+    <h1 id="cd-title" style="font-size:15px;font-family:var(--font)">Test Case Evidence</h1>
+    <button type="button" class="btn" onclick="document.getElementById('case-dialog').close()">Close</button>
+  </div>
+  <div id="cd-body" style="display:flex;flex-direction:column;gap:10px"></div>
+</dialog>
+
+<script>
+let currentRunId = null;
+let currentRunData = null;
+let pollHandle = null;
+let sseSource = null;
+
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function getToken(){return localStorage.getItem('cp_token')||'';}
+
+async function api(path, opts={}){
+  const tok = getToken();
+  const hdrs = {'Content-Type':'application/json', ...(opts.headers||{})};
+  if (tok) hdrs['Authorization'] = `Bearer ${tok}`;
+  const cfg = {...opts, headers:hdrs};
+  if (cfg.body && typeof cfg.body === 'object') cfg.body = JSON.stringify(cfg.body);
+  const res = await fetch('/api' + path, cfg);
+  if (res.status === 401) {
+    if (window.parent && window.parent !== window) window.parent.postMessage({type:'cp-session-expired'}, '*');
+    throw new Error('Not authenticated — please sign in via CodePilot.');
+  }
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try { const j = await res.json(); msg = j.detail || j.error || msg; } catch {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+function goChat(){
+  if (window.parent && window.parent !== window) window.parent.postMessage({type:'cp-show-chat'}, '*');
+  else location.href = '/#chat';
+}
+function goFactory(){
+  if (window.parent && window.parent !== window) window.parent.postMessage({type:'cp-show-factory'}, '*');
+  else location.href = '/static/factory.html';
+}
+
+function switchTab(name){
+  ['cases','repairs','logs'].forEach(t => {
+    document.getElementById('ttab-'+t).setAttribute('aria-selected', t===name ? 'true' : 'false');
+    document.getElementById('tpanel-'+t).hidden = (t!==name);
+  });
+}
+
+function statusBadge(st){
+  const cls = (st==='passed'||st==='fixed'||st==='verified_fixed') ? 'b-ok'
+    : (st==='running'||st==='healing'||st==='stopping') ? 'b-warn'
+    : (st==='blocked'||st==='stopped') ? 'b-pur'
+    : st==='failed' ? 'b-err' : 'b-idle';
+  return `<span class="badge ${cls}">${esc(st||'idle')}</span>`;
+}
+
+function appendLog(line){
+  const el = document.getElementById('live-log');
+  if (!el) return;
+  if (el.textContent === 'Waiting for run events…') el.textContent = '';
+  el.textContent += `[${new Date().toLocaleTimeString()}] ${line}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function connectSSE(runId){
+  if (sseSource) { try { sseSource.close(); } catch {} sseSource = null; }
+  sseSource = new EventSource(`/api/testing/runs/${runId}/events`);
+  ['testing_started','suite_started','test_case_finished','suite_completed','evaluation_complete','heal_started','heal_applied','heal_blocked','heal_reverted','regression_completed','testing_stopped','testing_completed']
+    .forEach(ev => {
+      sseSource.addEventListener(ev, e => {
+        try {
+          const d = JSON.parse(e.data);
+          appendLog(`${ev}: ${JSON.stringify(d)}`);
+          if (d.terminal) { loadRun(runId); loadRuns(); sseSource.close(); }
+        } catch {}
+      });
+    });
+}
+
+async function loadRuns(){
+  if (!getToken()) {
+    document.getElementById('runs-list').innerHTML = '<div style="font-size:11px;color:var(--txt3)">Sign in via CodePilot to run or inspect E2E tests.</div>';
+    return;
+  }
+  try {
+    const runs = await api('/testing/runs');
+    const el = document.getElementById('runs-list');
+    el.innerHTML = '';
+    if (!runs.length) {
+      el.innerHTML = '<div style="font-size:11px;color:var(--txt3)">No runs yet. Click Run Autonomous E2E.</div>';
+      return;
+    }
+    runs.forEach(r => {
+      const div = document.createElement('div');
+      div.className = 'run-item' + (r.id === currentRunId ? ' active' : '');
+      div.onclick = () => loadRun(r.id);
+      div.innerHTML = `
+        <div class="ri-top"><span>${esc(r.id.slice(0,8))}</span>${statusBadge(r.status)}</div>
+        <div class="ri-sub">${r.passed_tests}/${r.total_tests} pass · ${r.fixed_count} fixed · ${r.failed_tests} fail</div>
+      `;
+      el.appendChild(div);
+    });
+    if (!currentRunId && runs[0]) await loadRun(runs[0].id);
+  } catch (e) {
+    document.getElementById('runs-list').innerHTML = `<div style="color:var(--amb);font-size:11px">${esc(e.message)}</div>`;
+  }
+}
+
+async function loadRun(runId){
+  currentRunId = runId;
+  const r = await api(`/testing/runs/${runId}`);
+  currentRunData = r;
+  renderRun(r);
+  if (r.status === 'running' || r.status === 'healing' || r.status === 'pending' || r.status === 'stopping') {
+    startPolling(runId);
+  } else if (pollHandle) {
+    clearInterval(pollHandle); pollHandle = null;
+  }
+}
+
+function renderRun(r){
+  const b = document.getElementById('run-status-badge');
+  b.outerHTML = `<span id="run-status-badge" class="badge ${(r.status==='passed'?'b-ok':(r.status==='running'||r.status==='healing')?'b-warn':r.status==='failed'?'b-err':r.status==='blocked'||r.status==='stopped'?'b-pur':'b-idle')}">${esc(r.status)}</span>`;
+  document.getElementById('phase-label').textContent = r.current_phase ? `Phase: ${r.current_phase}` : '';
+  document.getElementById('run-summary-line').textContent = r.summary || `Target: ${r.target_url} · Heal cycles: ${r.heal_attempts}/${r.max_heal_attempts}`;
+
+  document.getElementById('kpi-total').textContent = r.total_tests || 0;
+  document.getElementById('kpi-passed').textContent = r.passed_tests || 0;
+  document.getElementById('kpi-failed').textContent = r.failed_tests || 0;
+  document.getElementById('kpi-fixed').textContent = r.fixed_count || 0;
+  document.getElementById('kpi-blocked').textContent = r.blocked_count || 0;
+  document.getElementById('kpi-dur').textContent = (r.duration_seconds || 0).toFixed(1) + 's';
+
+  const active = (r.status === 'running' || r.status === 'healing' || r.status === 'pending' || r.status === 'stopping');
+  document.getElementById('btn-start-e2e').disabled = active;
+  document.getElementById('btn-stop-e2e').classList.toggle('hidden', !active);
+  document.getElementById('btn-resume-e2e').classList.toggle('hidden', active || r.status !== 'stopped');
+  document.getElementById('btn-rerun-failed').classList.toggle('hidden', active || ((r.failed_tests || 0) + (r.blocked_count || 0)) === 0);
+
+  // Cases table
+  const tb = document.getElementById('cases-tbody');
+  tb.innerHTML = '';
+  const cases = r.cases || [];
+  if (!cases.length) {
+    tb.innerHTML = '<tr><td colspan="6" style="color:var(--txt3)">Waiting for test execution…</td></tr>';
+  } else {
+    cases.forEach((c, idx) => {
+      const tr = document.createElement('tr');
+      const sevCls = c.severity === 'critical' || c.severity === 'high' ? 'b-err' : c.severity === 'medium' ? 'b-warn' : 'b-idle';
+      tr.innerHTML = `
+        <th scope="row">${esc(c.name)}</th>
+        <td data-label="Suite">${esc(c.suite)}</td>
+        <td data-label="Status">${statusBadge(c.status)}</td>
+        <td data-label="Severity"><span class="badge ${sevCls}">${esc(c.severity||'info')}</span></td>
+        <td data-label="Duration" style="font-family:var(--font)">${(c.duration_ms||0).toFixed(0)}ms</td>
+        <td data-label="Evidence"><button type="button" class="btn" onclick="inspectCase(${idx})">Inspect</button></td>
+      `;
+      tb.appendChild(tr);
+    });
+  }
+
+  // Repairs
+  const repEl = document.getElementById('repairs-list');
+  const repairs = r.heal_attempts_log || [];
+  if (!repairs.length) {
+    repEl.innerHTML = '<div style="font-size:11.5px;color:var(--txt3)">No autonomous bug repairs recorded for this run yet.</div>';
+  } else {
+    repEl.innerHTML = repairs.map(h => `
+      <div class="repair-card">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+          <strong style="font-family:var(--font)">${esc(h.case_name)}</strong>
+          ${statusBadge(h.status)}
+          <span class="badge b-warn">Attempt #${h.attempt_number} · ${esc(h.severity)}</span>
+          <span style="font-size:10.5px;color:var(--txt3);margin-left:auto">${esc((h.files_modified||[]).join(', '))}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--txt2);margin-bottom:6px"><strong>Root cause:</strong> ${esc(h.root_cause)}</div>
+        ${h.diff_preview ? `<pre class="mono-box">${formatDiff(h.diff_preview)}</pre>` : ''}
+      </div>
+    `).join('');
+  }
+}
+
+function formatDiff(diffText){
+  return String(diffText||'').split('\n').map(ln => {
+    if (ln.startsWith('+++') || ln.startsWith('---') || ln.startsWith('@@')) return `<span class="dl-hdr">${esc(ln)}</span>`;
+    if (ln.startsWith('+')) return `<span class="dl-add">${esc(ln)}</span>`;
+    if (ln.startsWith('-')) return `<span class="dl-del">${esc(ln)}</span>`;
+    return esc(ln);
+  }).join('\n');
+}
+
+function inspectCase(idx){
+  const c = (currentRunData?.cases || [])[idx];
+  if (!c) return;
+  document.getElementById('cd-title').textContent = `${c.suite} :: ${c.name}`;
+  const blocks = [];
+  if (c.error_message) blocks.push(`<div><strong>Error:</strong><pre class="mono-box">${esc(c.error_message)}</pre></div>`);
+  if (c.root_cause) blocks.push(`<div><strong>Root Cause Diagnosis:</strong> ${esc(c.root_cause)}</div>`);
+  if (c.proposed_fix) blocks.push(`<div><strong>Proposed / Applied Fix:</strong> ${esc(c.proposed_fix)}</div>`);
+  if (c.screenshot_url) blocks.push(`<div><strong>Failure Screenshot:</strong><br><img class="shot-img" src="${esc(c.screenshot_url)}" alt="Failure screenshot for ${esc(c.name)}"></div>`);
+  if ((c.console_errors||[]).length) blocks.push(`<div><strong>Console &amp; JS Errors:</strong><pre class="mono-box">${esc(JSON.stringify(c.console_errors, null, 2))}</pre></div>`);
+  if ((c.network_failures||[]).length) blocks.push(`<div><strong>Failed Network Requests:</strong><pre class="mono-box">${esc(JSON.stringify(c.network_failures, null, 2))}</pre></div>`);
+  if ((c.layout_issues||[]).length) blocks.push(`<div><strong>Responsive Layout Issues:</strong><pre class="mono-box">${esc(JSON.stringify(c.layout_issues, null, 2))}</pre></div>`);
+  if (c.stack_trace) blocks.push(`<div><strong>Stack Trace:</strong><pre class="mono-box">${esc(c.stack_trace)}</pre></div>`);
+  if (c.evidence && Object.keys(c.evidence).length) blocks.push(`<div><strong>Execution Evidence:</strong><pre class="mono-box">${esc(JSON.stringify(c.evidence, null, 2))}</pre></div>`);
+  document.getElementById('cd-body').innerHTML = blocks.join('') || '<div style="color:var(--txt3)">Test passed cleanly.</div>';
+  document.getElementById('case-dialog').showModal();
+}
+
+function startPolling(runId){
+  if (pollHandle) clearInterval(pollHandle);
+  pollHandle = setInterval(async () => {
+    try {
+      const r = await api(`/testing/runs/${runId}`);
+      currentRunData = r;
+      renderRun(r);
+      if (r.status !== 'running' && r.status !== 'healing' && r.status !== 'pending' && r.status !== 'stopping') {
+        clearInterval(pollHandle); pollHandle = null; loadRuns();
+      }
+    } catch {}
+  }, 2500);
+}
+
+async function startE2ERun(){
+  const suites = Array.from(document.querySelectorAll('.suite-chk:checked')).map(cb => cb.value);
+  if (!suites.length) { alert('Select at least one test suite.'); return; }
+  const targetUrl = (document.getElementById('cfg-target-url').value || '').trim() || location.origin;
+  const payload = {
+    target_url: targetUrl,
+    suites,
+    auto_heal: document.getElementById('cfg-auto-heal').checked,
+    max_heal_attempts: parseInt(document.getElementById('cfg-max-heal').value || '2', 10),
+    journey_mode: document.getElementById('cfg-journey-mode').value || 'fast',
+  };
+  document.getElementById('live-log').textContent = '';
+  try {
+    const run = await api('/testing/runs', { method:'POST', body: payload });
+    currentRunId = run.id;
+    connectSSE(run.id);
+    await loadRuns();
+    await loadRun(run.id);
+  } catch (e) { alert('Failed to start run: ' + e.message); }
+}
+
+async function stopE2ERun(){
+  if (!currentRunId) return;
+  await api(`/testing/runs/${currentRunId}/stop`, { method:'POST' });
+  await loadRun(currentRunId);
+}
+
+async function resumeE2ERun(){
+  if (!currentRunId) return;
+  connectSSE(currentRunId);
+  await api(`/testing/runs/${currentRunId}/resume`, { method:'POST' });
+  await loadRun(currentRunId);
+}
+
+async function rerunFailed(){
+  if (!currentRunId) return;
+  connectSSE(currentRunId);
+  await api(`/testing/runs/${currentRunId}/rerun-failed`, { method:'POST' });
+  await loadRun(currentRunId);
+}
+
+document.querySelectorAll('.tablist[role="tablist"]').forEach(tl => {
+  tl.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const tabs = Array.from(tl.querySelectorAll('[role="tab"]'));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0) return;
+    const next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    next.focus(); next.click();
+  });
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const inp = document.getElementById('cfg-target-url');
+  if (inp && !inp.value && location.origin.startsWith('http')) inp.value = location.origin;
+  loadRuns();
+});
+</script>
+</body>
+</html>

@@ -46,10 +46,24 @@ Rules:
 
     def execute(self, project: Project) -> dict:
         start = self._now()
-        self._emit("agent_started", {"action": "analyze_requirements", "message": "Analyzing your software idea…"})
+        is_import = getattr(project, "project_mode", "new") == "import"
+        self._emit("agent_started", {
+            "action": "analyze_requirements",
+            "message": "Deriving enhancement requirements from repository analysis…" if is_import else "Analyzing your software idea…",
+        })
 
-        # Build the prompt with memory context
-        prompt = f"User's software idea:\n\n{project.description}\n\nProject name: {project.name}\n\nAnalyze this and produce the structured requirements JSON."
+        repo_ctx = self.repo_context_block(project)
+        if is_import and repo_ctx:
+            prompt = (
+                f"You are analyzing an EXISTING repository to enhance/fix/extend it (NOT a greenfield rewrite).\n\n"
+                f"Project name: {project.name}\n"
+                f"Enhancement goal: {project.description}\n\n"
+                f"{repo_ctx}\n\n"
+                "Produce structured functional & non-functional requirements that preserve working functionality, "
+                "fix identified bugs, address technical debt, and implement the requested/missing features."
+            )
+        else:
+            prompt = f"User's software idea:\n\n{project.description}\n\nProject name: {project.name}\n\nAnalyze this and produce the structured requirements JSON."
         result = self.ask_llm_json(prompt, temperature=0.2)
         data = result["data"]
 

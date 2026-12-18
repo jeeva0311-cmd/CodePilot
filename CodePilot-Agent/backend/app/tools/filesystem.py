@@ -4,10 +4,11 @@ Filesystem tools: list_files, read_file, write_file, edit_file, get_project_info
 import os
 import json
 import fnmatch
+import shutil
 from pathlib import Path
 from typing import Optional
 
-from app.security.sandbox import validate_path
+from app.security.sandbox import validate_path, is_protected_path
 from app.config import settings
 
 # Directories to skip when listing
@@ -177,6 +178,118 @@ def edit_file(workspace: str, path: str, old_string: str, new_string: str) -> di
         "path": path,
         "action": "edited",
         "lines": content.count("\n") + 1,
+    }
+
+
+def _rag_delete_best_effort(workspace: str, path: str):
+    """Best-effort removal of a deleted/moved file from RAG index."""
+    try:
+        from app.rag.store import rag_store
+        if hasattr(rag_store, "delete_file"):
+            rag_store.delete_file(workspace, path)
+    except Exception:
+        pass
+
+
+def delete_file(workspace: str, path: str) -> dict:
+    """Safely delete a single file inside the workspace (never directories or protected files)."""
+    if not path or not str(path).strip():
+        return {"error": "File path is required.", "success": False}
+    try:
+        full = validate_path(path, workspace)
+    except ValueError as exc:
+        return {"error": str(exc), "success": False}
+
+    protected, reason = is_protected_path(full, workspace)
+    if protected:
+        return {"error": reason, "success": False}
+
+    if not full.exists():
+        return {"error": f"File not found: {path}", "success": False}
+    if full.is_dir():
+        return {"error": f"Path '{path}' is a directory; delete_file only deletes files.", "success": False}
+
+    try:
+        full.unlink()
+    except Exception as exc:
+        return {"error": f"Cannot delete file '{path}': {exc}", "success": False}
+
+    _rag_delete_best_effort(workspace, path)
+    return {
+        "success": True,
+        "path": path,
+        "action": "deleted",
+    }
+
+
+def move_file(
+    workspace: str,
+    source_path: str,
+    destination_path: str,
+    overwrite: bool = False,
+) -> dict:
+    """Safely move or rename a file/directory inside the workspace."""
+    if not source_path or not destination_path:
+        return {"error": "Both source_path and destination_path are required.", "success": False}
+    try:
+        src = validate_path(source_path, workspace)
+        dst = validate_path(destination_path, workspace)
+    except ValueError as exc:
+        return {"error": str(exc), "success": False}
+
+    for target in (src, dst):
+        protected, reason = is_protected_path(target, workspace)
+        if protected:
+            return {"error": reason, "success": False}
+
+    if src == dst:
+        return {"error": "Source and destination paths are identical.", "success": False}
+    if not src.exists():
+        return {"error": f"Source not found: {source_path}", "success": False}
+
+    if src.is_dir():
+        try:
+            dst.relative_to(src)
+            return {"error": "Cannot move a directory into itself.", "success": False}
+        except ValueError:
+            pass
+
+    existed = dst.exists()
+    if existed and not overwrite:
+        return {
+            "error": f"Destination already exists: {destination_path}. Set overwrite=true to replace it.",
+            "success": False,
+        }
+
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if existed and overwrite:
+            if dst.is_dir() and not src.is_dir():
+                return {"error": f"Cannot overwrite directory '{destination_path}' with a file.", "success": False}
+            if src.is_file() and dst.is_file():
+                src.replace(dst)
+            else:
+                if dst.is_dir():
+                    shutil.rmtree(dst)
+                else:
+                    dst.unlink()
+                shutil.move(str(src), str(dst))
+        else:
+            shutil.move(str(src), str(dst))
+    except Exception as exc:
+        return {"error": f"Cannot move '{source_path}' to '{destination_path}': {exc}", "success": False}
+
+    _rag_delete_best_effort(workspace, source_path)
+    if dst.is_file():
+        _reindex_after_change(workspace, destination_path)
+
+    return {
+        "success": True,
+        "source_path": source_path,
+        "destination_path": destination_path,
+        "path": destination_path,
+        "action": "moved",
+        "overwritten": existed,
     }
 
 

@@ -24,7 +24,7 @@ def get_current_user(
         username = base
         n = 1
         while db.query(User).filter(User.username == username).first():
-            username = f"{{base}}{{n}}"
+            username = f"{base}{n}"
             n += 1
         fu = User(
             email=user.email,

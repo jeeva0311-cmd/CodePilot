@@ -83,12 +83,52 @@ def test_secret_redaction():
     assert "[REDACTED]" in out
 
 
-def test_risk_classification():
+def test_risk_classification(tmp_path):
     from app.security.sandbox import get_tool_risk
     assert get_tool_risk("list_files") == "low"
     assert get_tool_risk("read_file") == "low"
     assert get_tool_risk("write_file") == "medium"
     assert get_tool_risk("delete_file") == "high"
+    assert get_tool_risk("move_file") == "medium"
+    assert get_tool_risk("move_file", {"overwrite": True}) == "high"
+    (tmp_path / "existing.py").write_text("x = 1\n")
+    assert get_tool_risk(
+        "move_file",
+        {"source_path": "a.py", "destination_path": "existing.py"},
+        workspace=str(tmp_path),
+    ) == "high"
+
+
+def test_delete_file_approval_gate(tmp_path):
+    """delete_file must request user approval and abort when rejected."""
+    from app.database import SessionLocal, init_db
+    from app.models import AgentTask
+    from app.agent.loop import AgentLoop
+    from unittest.mock import patch
+
+    init_db()
+    target = tmp_path / "victim.py"
+    target.write_text("keep me\n")
+
+    db = SessionLocal()
+    try:
+        task = AgentTask(prompt="delete victim.py", workspace_path=str(tmp_path))
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+
+        loop = AgentLoop(task=task, db=db)
+        with patch.object(loop, "_request_approval", return_value="rejected") as mock_req:
+            loop._handle_tool_call({"id": "tc1", "name": "delete_file", "arguments": {"path": "victim.py"}})
+            mock_req.assert_called_once()
+        assert target.exists(), "Rejected delete_file must NOT delete the file"
+
+        with patch.object(loop, "_request_approval", return_value="approved") as mock_req:
+            loop._handle_tool_call({"id": "tc2", "name": "delete_file", "arguments": {"path": "victim.py"}})
+            mock_req.assert_called_once()
+        assert not target.exists(), "Approved delete_file must delete the file"
+    finally:
+        db.close()
 
 
 def test_write_outside_workspace_blocked(tmp_path):

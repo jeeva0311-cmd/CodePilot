@@ -1,38 +1,42 @@
 """
-In-process event bus — bridges agent-thread events to SSE subscribers.
+In-process event bus — bridges agent-thread events to SSE subscribers safely across threads.
 """
 import asyncio
 import json
-from typing import Dict, List, AsyncGenerator
 from collections import deque
+from typing import AsyncGenerator, Dict, List, Optional, Tuple
 
 
 class EventBus:
     def __init__(self):
-        # project_id → list of asyncio.Queue
-        self._subscribers: Dict[str, List[asyncio.Queue]] = {}
-        # project_id → recent event buffer
+        self._subscribers: Dict[str, List[Tuple[Optional[asyncio.AbstractEventLoop], asyncio.Queue]]] = {}
         self._history: Dict[str, deque] = {}
 
     def subscribe(self, project_id: str) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue()
-        self._subscribers.setdefault(project_id, []).append(q)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        self._subscribers.setdefault(project_id, []).append((loop, q))
         for event in list(self._history.get(project_id, [])):
             q.put_nowait(event)
         return q
 
     def unsubscribe(self, project_id: str, q: asyncio.Queue):
         subs = self._subscribers.get(project_id, [])
-        if q in subs:
-            subs.remove(q)
+        self._subscribers[project_id] = [(lp, qq) for (lp, qq) in subs if qq is not q]
 
     def publish(self, project_id: str, event_type: str, data: dict):
         payload = json.dumps({"type": event_type, "project_id": project_id, **data})
         self._history.setdefault(project_id, deque(maxlen=500)).append(payload)
-        for q in list(self._subscribers.get(project_id, [])):
+        for loop, q in list(self._subscribers.get(project_id, [])):
             try:
-                q.put_nowait(payload)
-            except asyncio.QueueFull:
+                if loop is not None and loop.is_running():
+                    loop.call_soon_threadsafe(q.put_nowait, payload)
+                else:
+                    q.put_nowait(payload)
+            except Exception:
                 pass
 
     def clear_history(self, project_id: str):
@@ -52,7 +56,7 @@ class EventBus:
                     ) and data.get("terminal"):
                         break
                 except asyncio.TimeoutError:
-                    yield "data: {\"type\": \"heartbeat\"}\n\n"
+                    yield 'data: {"type": "heartbeat"}\n\n'
         finally:
             self.unsubscribe(project_id, q)
 

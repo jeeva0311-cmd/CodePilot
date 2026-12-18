@@ -84,6 +84,10 @@ app.include_router(rag.router,             prefix="/api", tags=["rag"])
 from app.api import repo as repo_router
 app.include_router(repo_router.router,     prefix="/api", tags=["repo"])
 
+# Autonomous E2E Testing & Self-Healing System
+from app.api import testing as testing_router
+app.include_router(testing_router.router,  prefix="/api", tags=["testing"])
+
 # ── Factory module (ForgeFlow AI integrated) ─────────────────────────────────
 from app.factory.api import projects as ff_projects
 from app.factory.api import agent_data as ff_agent_data
@@ -106,6 +110,7 @@ if _FRONTEND.exists():
         return FileResponse(str(_FRONTEND / "index.html"))
 
     @app.get("/factory", include_in_schema=False)
+    @app.get("/testing", include_in_schema=False)
     @app.get("/login", include_in_schema=False)
     @app.get("/signup", include_in_schema=False)
     @app.get("/about", include_in_schema=False)

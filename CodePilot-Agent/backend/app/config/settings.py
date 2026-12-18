@@ -124,12 +124,13 @@ class Settings:
             if "gemini_api_key" in rows and rows["gemini_api_key"]:
                 self.GEMINI_API_KEY = rows["gemini_api_key"]
 
-            # Legacy fields (for backward compatibility with old UI)
-            if "model" in rows:
-                if self.ACTIVE_PROVIDER == "groq":
-                    self.GROQ_MODEL = rows["model"]
-                else:
-                    self.GEMINI_MODEL = rows["model"]
+            # Legacy fields (only when provider-specific key is absent and model matches provider)
+            if "model" in rows and rows["model"]:
+                legacy_m = rows["model"]
+                if self.ACTIVE_PROVIDER == "groq" and "groq_model" not in rows and not legacy_m.lower().startswith("gemini"):
+                    self.GROQ_MODEL = legacy_m
+                elif self.ACTIVE_PROVIDER == "gemini" and "gemini_model" not in rows and legacy_m.lower().startswith("gemini"):
+                    self.GEMINI_MODEL = legacy_m
 
             if "max_iterations" in rows:
                 self.MAX_AGENT_ITERATIONS = int(rows["max_iterations"])

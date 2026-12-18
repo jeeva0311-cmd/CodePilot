@@ -4,28 +4,44 @@
  */
 
 // ── Page Router ────────────────────────────────────────────────────────────────
-const PAGES = ['landing', 'about', 'signup', 'login', 'chat', 'factory'];
+const PAGES = ['landing', 'about', 'signup', 'login', 'chat', 'factory', 'testing'];
 
 function showPage(name) {
   PAGES.forEach(p => {
     const el = document.getElementById(`page-${p}`);
     if (el) el.classList.toggle('active', p === name);
   });
-  document.body.style.overflow = (name === 'chat' || name === 'factory') ? 'hidden' : '';
+  document.body.style.overflow = (name === 'chat' || name === 'factory' || name === 'testing') ? 'hidden' : '';
   if (name === 'chat') initChat();
   if (name === 'landing') checkHealthBadge();
   history.pushState({ page: name }, '', '#' + name);
 }
 
-function showFactory() {
+function showFactory(projectId) {
   if (!Auth.loggedIn()) { showPage('login'); return; }
+  if (projectId) localStorage.setItem('ff_last_project', projectId);
   showPage('factory');
+  const frame = document.getElementById('factory-frame');
+  if (frame) {
+    try { frame.contentWindow.location.reload(); } catch { frame.src = '/static/factory.html'; }
+  }
 }
 
-// Factory iframe → shell messages (session expiry / return to chat)
+function showTesting() {
+  if (!Auth.loggedIn()) { showPage('login'); return; }
+  showPage('testing');
+  const frame = document.getElementById('testing-frame');
+  if (frame) {
+    try { frame.contentWindow.location.reload(); } catch { frame.src = '/static/testing.html'; }
+  }
+}
+
+// Factory/Testing iframe → shell messages (session expiry / navigation)
 window.addEventListener('message', (e) => {
   const d = e.data || {};
   if (d.type === 'cp-session-expired') {
+    const hash = location.hash.replace('#', '');
+    if (!Auth.loggedIn() && hash !== 'chat' && hash !== 'factory' && hash !== 'testing') return;
     Auth.clear();
     localStorage.removeItem('cp_conv');
     chatState.initialized = false; chatState.convId = null; chatState.taskId = null;
@@ -33,6 +49,8 @@ window.addEventListener('message', (e) => {
     showToast('Session expired — please sign in again.', 'warn');
   }
   if (d.type === 'cp-show-chat') showPage('chat');
+  if (d.type === 'cp-show-factory') showFactory();
+  if (d.type === 'cp-show-testing') showTesting();
 });
 
 window.addEventListener('popstate', e => {
@@ -52,7 +70,7 @@ const Auth = {
 document.addEventListener('DOMContentLoaded', () => {
   const hash = location.hash.replace('#', '') || 'landing';
   const page = PAGES.includes(hash) ? hash : 'landing';
-  if ((page === 'chat' || page === 'factory') && !Auth.loggedIn()) {
+  if ((page === 'chat' || page === 'factory' || page === 'testing') && !Auth.loggedIn()) {
     showPage('login');
   } else {
     showPage(page);
@@ -366,12 +384,13 @@ async function sendMessage() {
   ta.value = ''; ta.style.height = 'auto';
   hideWelcome();
   appendUserMsg(prompt, true);
+  chatState.status = 'running';
   setRunning(true); resetPanels();
   const tid = appendTyping();
 
   try {
     const task = await API.createTask({ prompt, conversation_id: chatState.convId, workspace_path: chatState.workspace });
-    chatState.taskId = task.id; chatState.status = 'running';
+    chatState.taskId = task.id;
     setAgentStatus('running', prompt);
     document.getElementById('tb-title').textContent = prompt.slice(0, 50) + (prompt.length > 50 ? '…' : '');
     subscribeSSE(task.id, tid);
@@ -413,7 +432,12 @@ function handleEvent(d) {
     case 'agent_started':
       chatState.mode = d.mode || 'task'; updateModeBadge(d.mode || 'task');
       setAgentStatusDot('running');
-      addLog('Started', d.mode === 'chat' ? 'chat mode' : 'task mode — autonomous');
+      addLog('Started', d.mode === 'chat' ? 'chat mode' : d.mode === 'factory' ? 'factory pipeline' : 'task mode — autonomous');
+      break;
+    case 'factory_launched':
+      addLog('🏭 Factory launched', `${d.project_name || 'Project'} (${(d.project_id || '').slice(0, 8)})`);
+      if (d.project_id) localStorage.setItem('ff_last_project', d.project_id);
+      showToast(`Factory started: ${d.project_name || 'Project'}`, 'ok');
       break;
     case 'inspecting': addLog('Inspecting workspace', d.message || ''); break;
     case 'workspace_inspected': addLog('Workspace', (d.project_type || 'project') + (d.languages?.length ? ` (${d.languages.join(', ')})` : '')); break;
@@ -424,6 +448,13 @@ function handleEvent(d) {
       {const b = document.getElementById('api-badge'); if (b) { b.className='tb-badge tb-warn'; b.textContent='⏳ Rate limited…'; }}
       break;
     case 'plan_generated': case 'plan_updated': renderPlan(d.plan || []); break;
+    case 'replan_triggered':
+      if (d.plan) renderPlan(d.plan);
+      addLog(`↻ Replan #${d.attempt || 1}`, `${d.failed_tool || 'tool'} failed — revising plan`);
+      break;
+    case 'context_compacted':
+      addLog('🗜 Compacted', `${d.messages_before || '?'} → ${d.messages_after || '?'} msgs (~${d.tokens_saved || 0} tokens freed)`);
+      break;
     case 'rag_context': addLog('RAG', `${d.chunks} relevant chunks retrieved`); break;
     case 'iteration_started':
       chatState.iterCount = d.iteration;
@@ -457,7 +488,12 @@ function handleEvent(d) {
       setRunning(false); setAgentStatusDot('completed'); updateModeBadge('idle');
       // Restore api badge after rate-limiting
       checkHealth().catch(() => {});
-      const files = [...(d.files_created || []).map(f => ({path:f,type:'created'})), ...(d.files_modified || []).map(f => ({path:f,type:'modified'}))];
+      const files = [
+        ...(d.files_created || []).map(f => ({path:f,type:'created'})),
+        ...(d.files_modified || []).map(f => ({path:f,type:'modified'})),
+        ...(d.files_deleted || []).map(f => ({path:f,type:'deleted'})),
+        ...(d.files_moved || []).map(f => ({path:f,type:'moved'})),
+      ];
       chatState.fileChangeCount = files.length;
       document.getElementById('stat-files').textContent = files.length;
       renderFileChanges(files);
@@ -603,6 +639,7 @@ function renderFileChanges(files) {
 function updateModeBadge(mode) {
   const b = document.getElementById('mode-badge'); if (!b) return;
   if (mode==='chat') { b.className='tb-badge tb-chat'; b.textContent='💬 Chat'; }
+  else if (mode==='factory') { b.className='tb-badge tb-task'; b.textContent='🏭 Factory'; }
   else if (mode==='task') { b.className='tb-badge tb-task'; b.textContent='⚡ Task Mode'; }
   else { b.className='tb-badge tb-idle'; b.textContent='Ready'; }
 }
@@ -633,7 +670,16 @@ function switchRTab(tab) {
   document.querySelectorAll('.r-pane').forEach(p => p.classList.toggle('show', p.dataset.pane === tab));
 }
 function toggleRight() { document.getElementById('right')?.classList.toggle('closed'); }
-function switchSidebarView(view) { document.querySelectorAll('.sf-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view)); }
+function switchSidebarView(view) {
+  document.querySelectorAll('.sf-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  if (view === 'files') {
+    document.getElementById('right')?.classList.remove('closed');
+    switchRTab('explorer');
+    loadFileTree();
+  } else if (view === 'chat') {
+    switchRTab('activity');
+  }
+}
 
 // ── Settings ───────────────────────────────────────────────────────────────────
 let _selProv = 'groq';

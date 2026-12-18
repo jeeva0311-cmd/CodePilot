@@ -10,16 +10,55 @@ from typing import Optional
 
 # ── Risk classification ────────────────────────────────────────────────────────
 LOW_RISK_TOOLS = {"list_files", "read_file", "search_files", "get_project_info", "git_status"}
-MEDIUM_RISK_TOOLS = {"write_file", "edit_file", "run_command", "run_tests"}
+MEDIUM_RISK_TOOLS = {"write_file", "edit_file", "move_file", "run_command", "run_tests"}
 HIGH_RISK_TOOLS = {"delete_file", "run_destructive_command"}
 
+_PROTECTED_FILENAMES = {".env", ".gitignore"}
+_PROTECTED_SUFFIXES = {".db", ".db-wal", ".db-shm"}
 
-def get_tool_risk(tool_name: str) -> str:
+
+def get_tool_risk(
+    tool_name: str,
+    arguments: Optional[dict] = None,
+    workspace: Optional[str] = None,
+) -> str:
     if tool_name in HIGH_RISK_TOOLS:
         return "high"
+    if tool_name == "move_file" and isinstance(arguments, dict):
+        if arguments.get("overwrite"):
+            return "high"
+        dst = arguments.get("destination_path") or arguments.get("destination") or ""
+        if dst and workspace:
+            try:
+                if validate_path(dst, workspace).exists():
+                    return "high"
+            except ValueError:
+                return "high"
     if tool_name in MEDIUM_RISK_TOOLS:
         return "medium"
     return "low"
+
+
+def is_protected_path(target: Path, workspace_root: str) -> tuple[bool, str]:
+    """Return (is_protected, reason) for paths that must not be deleted or moved."""
+    ws = Path(workspace_root).resolve()
+    resolved = target.resolve()
+    if resolved == ws:
+        return True, "Cannot delete or move the workspace root directory."
+    try:
+        rel = resolved.relative_to(ws)
+    except ValueError:
+        return True, "Path is outside the workspace."
+
+    parts = rel.parts
+    if any(p == ".git" for p in parts):
+        return True, "Refused: '.git' repository metadata is protected."
+    name = resolved.name.lower()
+    if name in _PROTECTED_FILENAMES or name.startswith(".env."):
+        return True, f"Refused: '{rel}' is a protected configuration file."
+    if any(name.endswith(sfx) for sfx in _PROTECTED_SUFFIXES):
+        return True, f"Refused: '{rel}' is a protected database file."
+    return False, ""
 
 
 # ── Path validation ────────────────────────────────────────────────────────────

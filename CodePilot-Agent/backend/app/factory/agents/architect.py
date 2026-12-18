@@ -51,7 +51,11 @@ Rules:
     def execute(self, project: Project) -> dict:
         import time
         start = time.time()
-        self._emit("agent_started", {"action": "design_architecture", "message": "Designing system architecture…"})
+        is_import = getattr(project, "project_mode", "new") == "import"
+        self._emit("agent_started", {
+            "action": "design_architecture",
+            "message": "Reviewing existing architecture & planning improvements…" if is_import else "Designing system architecture…",
+        })
 
         # Gather approved requirements as input
         reqs = (
@@ -70,12 +74,24 @@ Rules:
         if mems:
             memory_block = "\n".join(f"- {m['key']}: {m['content'][:200]}" for m in mems[-10:])
 
-        prompt = (
-            f"Project idea: {project.description}\n\nProject name: {project.name}\n\n"
-            f"Approved requirements:\n{req_block}\n\n"
-            f"Project memory:\n{memory_block or '(none)'}\n\n"
-            f"Design the complete architecture. Remember the debate — compare at least 2 alternatives."
-        )
+        repo_ctx = self.repo_context_block(project)
+        if is_import and repo_ctx:
+            prompt = (
+                f"Existing repository enhancement project: {project.name}\n"
+                f"Enhancement goal: {project.description}\n\n"
+                f"{repo_ctx}\n\n"
+                f"Requirements:\n{req_block}\n\n"
+                f"Project memory:\n{memory_block or '(none)'}\n\n"
+                "Review the EXISTING architecture, keep working entry points/public interfaces compatible, "
+                "include the full target project_structure (existing + new/test files), and compare at least 2 enhancement approaches."
+            )
+        else:
+            prompt = (
+                f"Project idea: {project.description}\n\nProject name: {project.name}\n\n"
+                f"Approved requirements:\n{req_block}\n\n"
+                f"Project memory:\n{memory_block or '(none)'}\n\n"
+                f"Design the complete architecture. Remember the debate — compare at least 2 alternatives."
+            )
 
         result = self.ask_llm_json(prompt, temperature=0.3)
         data = result["data"]

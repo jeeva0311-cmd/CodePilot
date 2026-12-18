@@ -9,7 +9,7 @@ from app.factory.models import (
     Project, Requirement, ArchitectureDecision, GeneratedFile,
     TestCase, BugReport, Documentation,
 )
-from app.factory.security import project_root, validate_path
+from app.factory.services.repo_importer import upsert_workspace_file
 from app.factory.agents.llm_client import llm_client
 
 
@@ -62,11 +62,14 @@ Rules:
         arch_block = f"Style: {arch.style}\nStack: {', '.join(t.get('name','') for t in (arch.tech_stack or []))}" if arch else "(none)"
         bug_list = "\n".join(f"- {b.title}: {b.status}" for b in bugs) or "(none)"
 
+        repo_ctx = self.repo_context_block(project)
         prompt = (
-            f"Project: {project.name}\nIdea: {project.description[:400]}\n\n"
+            f"Project: {project.name} (mode={getattr(project, 'project_mode', 'new')})\n"
+            f"Goal/Idea: {project.description[:400]}\n\n"
+            f"{(repo_ctx + chr(10) + chr(10)) if repo_ctx else ''}"
             f"Requirements:\n{req_list}\n\n"
             f"Architecture:\n{arch_block}\n\n"
-            f"Generated files:\n{file_list}\n\n"
+            f"Workspace files:\n{file_list}\n\n"
             f"Test results:\n{test_list}\n\n"
             f"Bugs and fixes:\n{bug_list}\n\n"
             f"Write the complete documentation set. Use the real file names and entry point."
@@ -101,25 +104,20 @@ Rules:
                 ))
         self.db.commit()
 
-        # Also write README.md into the real workspace (so the ZIP has it)
-        ws = project_root(project.id)
+        # Also write README.md into the real workspace with FileVersion tracking (so the ZIP has it)
         if doc_map["readme"]:
-            readme_path = ws / "README.md"
-            readme_path.write_text(doc_map["readme"], encoding="utf-8")
-            row = (
-                self.db.query(GeneratedFile)
-                .filter(GeneratedFile.project_id == project.id, GeneratedFile.path == "README.md")
-                .first()
-            )
-            if row:
-                row.content = doc_map["readme"]
-                row.modified_by = "docs"
-            else:
-                self.db.add(GeneratedFile(
-                    project_id=project.id, path="README.md", language="markdown",
-                    content=doc_map["readme"], created_by="docs",
-                ))
-                self.db.commit()
+            try:
+                upsert_workspace_file(
+                    self.db,
+                    project.id,
+                    "README.md",
+                    doc_map["readme"],
+                    author="docs",
+                    language="markdown",
+                    summary="Updated documentation",
+                )
+            except ValueError:
+                pass
 
         summary = f"Generated {len(doc_map)} documentation artifacts."
         self._record_execution(

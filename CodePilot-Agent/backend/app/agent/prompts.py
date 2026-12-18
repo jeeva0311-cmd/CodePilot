@@ -60,21 +60,27 @@ INTENT_PROMPT = """You are a message router. Classify the user's message into ex
 
 CHAT — the message can be answered entirely with knowledge: questions on any topic, programming explanations, writing text/content (emails, essays, stories, descriptions), generating code examples, math problems, creative requests, greetings, opinions, recommendations.
 
-TASK — the message explicitly requires operating on files in a workspace (a real folder on disk): creating, reading, editing, or deleting real files; running terminal commands; executing or testing code in an actual project; inspecting a real codebase.
+TASK — the message requires operating on specific files in an EXISTING workspace: fixing a bug in a named file, editing a specific file, running tests in an existing project, adding a feature to current code, debugging a specific error.
+
+FACTORY — the message requests building an entirely NEW application, system, or software project from scratch. These are broad, product-level requests that require the full multi-agent SDLC workflow (requirements → design → coding → testing → docs).
 
 Key distinction:
 - "Write me a Python function" → CHAT (write code as text in reply)
-- "Create a Python file in my project" → TASK (create an actual file on disk)
-- "Write a professional email" → CHAT (compose text in the reply)
-- "Write to config.txt" → TASK (write to an actual file)
-- "Explain how decorators work" → CHAT
-- "Fix the bug in my project's main.py" → TASK
+- "Fix the bug in my project's main.py" → TASK (edit existing file)
 - "What is machine learning?" → CHAT
-- "Inspect my project" → TASK
-- "Show me how to sort a list" → CHAT
 - "Run my tests and fix the failures" → TASK
+- "Create a Python file in my project" → TASK (add one file to existing project)
+- "Build me a REST API for a task manager" → FACTORY (new application from scratch)
+- "Create a full-stack todo app with React and FastAPI" → FACTORY (new multi-file project)
+- "Build a CLI tool for managing expenses" → FACTORY (new project, full SDLC)
+- "Make a web scraper application" → FACTORY (new application)
+- "Build a Python calculator with tests and docs" → FACTORY (new project with full lifecycle)
+- "Add a function to my existing calculator.py" → TASK (modify existing file)
+- "Write a script that does X" → TASK if it means one file; FACTORY if it's a full application
 
-Reply with exactly one word: CHAT or TASK
+FACTORY signals: "build a [app/system/tool]", "create a [full/complete] [application/project/system]", "make a [working/functional] [app]", "develop a [X] application", requests that mention requirements + tests + documentation together.
+
+Reply with exactly one word: CHAT, TASK, or FACTORY
 
 Message: """
 
@@ -110,4 +116,35 @@ State in under 100 words:
 1. Root cause
 2. Exact location (file + line) if visible
 3. Fix you will apply
+"""
+
+FACTORY_EXTRACT_PROMPT = """Extract a project name and detailed description from the user's software-building request.
+
+User request: {prompt}
+
+Return a JSON object with exactly these two fields:
+- "name": a short, memorable project name (2-5 words, title case, no special chars)
+- "description": a detailed description (3-6 sentences) that specifies the technology stack, features, requirements, and what the project should do. Include: language/framework preferences if mentioned, specific features, edge cases to handle, and any testing/documentation expectations.
+
+Return ONLY valid JSON, no other text.
+Example: {{"name": "Task Manager CLI", "description": "Build a Python CLI task manager with add, list, complete and delete commands. Store tasks in a JSON file. Include pytest unit tests for each command covering edge cases. Add comprehensive README with usage examples."}}
+"""
+
+REPLAN_PROMPT = """A step in your plan has failed. Revise the remaining plan.
+
+Original task: {task}
+Plan so far:
+{completed_steps}
+
+Failed step: {failed_step}
+Failure output:
+{failure_output}
+
+Remaining steps that need revision:
+{remaining_steps}
+
+Produce a revised JSON array of steps for the REMAINING work only (do not repeat completed steps).
+Each step: {{"description": "concrete action", "status": "pending"}}
+Focus on fixing the root cause of the failure, then continue.
+Return ONLY the JSON array.
 """

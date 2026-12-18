@@ -69,6 +69,36 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "delete_file",
+            "description": "Delete a file inside the workspace (high-risk: requires user approval). Does not delete directories or protected files (.git, .env, .db).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "File path relative to workspace root."},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "move_file",
+            "description": "Move or rename a file or directory inside the workspace. Requires user approval when overwriting an existing destination.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "source_path": {"type": "string", "description": "Current path relative to workspace root."},
+                    "destination_path": {"type": "string", "description": "New path relative to workspace root."},
+                    "overwrite": {"type": "boolean", "description": "Whether to overwrite an existing destination (default false).", "default": False},
+                },
+                "required": ["source_path", "destination_path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "search_files",
             "description": "Search for a pattern in files within the workspace.",
             "parameters": {

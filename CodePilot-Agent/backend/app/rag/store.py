@@ -64,11 +64,14 @@ class RAGStore:
     def _init(self):
         if self._client is not None:
             return
-        db_dir = str(Path(settings.DATABASE_PATH).parent / "chroma")
-        os.makedirs(db_dir, exist_ok=True)
-        self._client = chromadb.PersistentClient(path=db_dir)
-        self._ef = embedding_functions.DefaultEmbeddingFunction()
-        logger.info(f"ChromaDB initialised at {db_dir}")
+        with self._lock:
+            if self._client is not None:
+                return
+            db_dir = str(Path(settings.DATABASE_PATH).parent / "chroma")
+            os.makedirs(db_dir, exist_ok=True)
+            self._client = chromadb.PersistentClient(path=db_dir)
+            self._ef = embedding_functions.DefaultEmbeddingFunction()
+            logger.info(f"ChromaDB initialised at {db_dir}")
 
     def _collection(self, name: str):
         self._init()

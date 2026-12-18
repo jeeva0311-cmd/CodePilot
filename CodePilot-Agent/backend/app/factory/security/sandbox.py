@@ -102,3 +102,47 @@ def project_root(project_id: str) -> Path:
     root = Path(settings.GENERATED_ROOT) / project_id
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+_IGNORED_IMPORT_DIRS = {
+    ".git", ".hg", ".svn", "__pycache__", "node_modules", ".venv", "venv",
+    "env", ".pytest_cache", ".mypy_cache", ".tox", "dist", "build", "chroma",
+    ".idea", ".vscode", ".next", "coverage", "htmlcov", "generated",
+}
+
+_PROTECTED_IMPORT_NAMES = {
+    ".env", ".env.local", ".env.production", ".env.development",
+    "id_rsa", "id_ed25519", ".npmrc", ".pypirc",
+}
+
+
+def is_safe_import_relpath(rel_path: str) -> bool:
+    """Return True if *rel_path* is safe to import/sync (excludes VCS, venvs, secrets, DBs, traversal)."""
+    norm = rel_path.replace("\\", "/").strip("/")
+    if not norm or norm.startswith("..") or "/../" in norm:
+        return False
+    parts = [p for p in norm.split("/") if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        return False
+    if any(p.lower() in _IGNORED_IMPORT_DIRS for p in parts[:-1]):
+        return False
+    leaf = parts[-1].lower()
+    if leaf in _IGNORED_IMPORT_DIRS or leaf in _PROTECTED_IMPORT_NAMES:
+        return False
+    if leaf.startswith(".env.") or leaf.endswith((".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".pem", ".key")):
+        return False
+    return True
+
+
+def validate_import_folder(folder_path: str) -> Path:
+    """Validate a user-supplied local folder path for safe repository import."""
+    raw = (folder_path or "").strip()
+    if not raw:
+        raise ValueError("Folder path is required")
+    p = Path(raw).expanduser().resolve()
+    if not p.exists() or not p.is_dir():
+        raise ValueError(f"Directory does not exist: {folder_path}")
+    # Never allow importing an entire drive / filesystem root
+    if p == p.parent:
+        raise ValueError("Cannot import a filesystem root directory")
+    return p

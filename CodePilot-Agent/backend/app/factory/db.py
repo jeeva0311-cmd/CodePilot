@@ -31,12 +31,24 @@ Base = declarative_base()
 # Import every model so create_all registers all tables
 from app.factory.models import (  # noqa: E402,F401
     User, Project, Requirement, ArchitectureDecision,
-    Workflow, AgentTask, AgentExecution, GeneratedFile,
+    Workflow, AgentTask, AgentExecution, GeneratedFile, FileVersion,
     TestCase, BugReport, Documentation, Approval, ProjectMemory,
 )
 
 _MIGRATIONS = [
     ("agent_tasks", "workflow_id", "VARCHAR(64)"),
+    ("projects", "project_mode", "VARCHAR(32) DEFAULT 'new'"),
+    ("projects", "source_type", "VARCHAR(32) DEFAULT ''"),
+    ("projects", "source_path", "TEXT DEFAULT ''"),
+    ("projects", "require_approval", "BOOLEAN DEFAULT 0"),
+    ("projects", "repo_analysis", "JSON"),
+    ("workflows", "execution_mode", "VARCHAR(24) DEFAULT 'auto'"),
+    ("workflows", "selected_stages", "JSON"),
+    ("workflows", "skip_stages", "JSON"),
+    ("workflows", "skipped_stages", "JSON"),
+    ("workflows", "stage_decisions", "JSON"),
+    ("workflows", "stop_after_stage", "VARCHAR(48) DEFAULT ''"),
+    ("workflows", "checkpoint_thread_id", "VARCHAR(64) DEFAULT ''"),
 ]
 
 
@@ -45,11 +57,11 @@ def init_factory_db():
     with engine.connect() as conn:
         for table, column, col_type in _MIGRATIONS:
             try:
-                cur = conn.exec_driver_sql(f"PRAGMA table_info({{table}})")
+                cur = conn.exec_driver_sql(f"PRAGMA table_info({table})")
                 cols = [r[1] for r in cur.fetchall()]
                 if column not in cols:
                     conn.exec_driver_sql(
-                        f"ALTER TABLE {{table}} ADD COLUMN {{column}} {{col_type}}"
+                        f"ALTER TABLE {table} ADD COLUMN {column} {col_type}"
                     )
                     conn.commit()
             except Exception:

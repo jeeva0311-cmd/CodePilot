@@ -4,8 +4,8 @@ Debugging Agent — analyzes failures, fixes code, reruns tests (bounded retries
 import time
 from app.factory.agents.base import BaseAgent, register_agent
 from app.factory.models import BugReport, GeneratedFile, TestCase, Project
-from app.factory.security import project_root, validate_path
 from app.factory.agents.qa import QA_Agent
+from app.factory.services.repo_importer import upsert_workspace_file
 from app.factory.config import settings
 
 
@@ -55,7 +55,6 @@ Rules:
         })
 
         # Gather the failing test's file + related source files
-        ws = project_root(project.id)
         test_file = None
         for tc in self.db.query(TestCase).filter(TestCase.name == bug.test_name).all():
             test_file = tc.file_path
@@ -83,7 +82,7 @@ Rules:
         result = self.ask_llm_json(prompt, temperature=0.1)
         data = result["data"]
 
-        # Apply fixes to real files
+        # Apply fixes to real files with FileVersion history
         applied = []
         for fix in data.get("fix", []):
             rel = fix.get("path", "")
@@ -91,30 +90,18 @@ Rules:
             if not rel or not content:
                 continue
             try:
-                full = validate_path(rel, str(ws))
+                upsert_workspace_file(
+                    self.db,
+                    project.id,
+                    rel,
+                    content,
+                    author="debugger",
+                    language="",
+                    summary=f"Debug fix for {bug.test_name}",
+                )
+                applied.append(rel)
             except ValueError:
                 continue
-            full.parent.mkdir(parents=True, exist_ok=True)
-
-            row = (
-                self.db.query(GeneratedFile)
-                .filter(GeneratedFile.project_id == project.id, GeneratedFile.path == rel)
-                .first()
-            )
-            if row:
-                row.previous_content = row.content
-                row.content = content
-                row.modified_by = "debugger"
-                row.change_count += 1
-            else:
-                row = GeneratedFile(
-                    project_id=project.id, path=rel, language="python",
-                    content=content, created_by="debugger",
-                )
-                self.db.add(row)
-            full.write_text(content, encoding="utf-8")
-            applied.append(rel)
-        self.db.commit()
 
         # Update bug report
         bug.fix_attempts += 1
@@ -129,8 +116,11 @@ Rules:
         qa = QA_Agent(project.id, self.db)
         rerun = qa._run_pytest(project.id)
         target = bug.test_name
-        target_result = rerun["tests"].get(target, {})
-        resolved = target_result.get("status") == "passed"
+        if target == "pytest_collection":
+            resolved = rerun.get("exit_code") == 0 and len(rerun.get("tests") or {}) > 0
+        else:
+            target_result = rerun["tests"].get(target, {})
+            resolved = target_result.get("status") == "passed"
 
         if resolved:
             bug.status = "fixed"

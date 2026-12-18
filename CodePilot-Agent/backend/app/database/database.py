@@ -42,6 +42,7 @@ def init_db():
     # Import models so SQLAlchemy registers them before create_all
     from app.models import conversation, task, tool_execution, file_change, setting, user  # noqa: F401
     from app.models import approval  # noqa: F401
+    from app.testing import models as _testing_models  # noqa: F401
     Base.metadata.create_all(bind=engine)
     _migrate(engine)
 

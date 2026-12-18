@@ -55,9 +55,9 @@ html,body{height:100%;overflow:hidden;font-family:var(--font-ui);font-size:14px;
 .page.active{display:flex}
 #page-chat.active{display:flex;flex-direction:row;overflow:hidden}
 
-/* ── Factory page (embedded ForgeFlow app) ────────────────────────────────── */
-#page-factory.active{display:flex;flex-direction:column;overflow:hidden;background:#0d1117}
-#factory-frame{width:100%;height:100%;border:0;flex:1}
+/* ── Factory & Testing pages (embedded iframes) ───────────────────────────── */
+#page-factory.active,#page-testing.active{display:flex;flex-direction:column;overflow:hidden;background:#0d1117}
+#factory-frame,#testing-frame{width:100%;height:100%;border:0;flex:1}
 
 /* ══════════════════════════════════════════════════════════════════════════
    LANDING PAGE
@@ -400,6 +400,7 @@ html,body{height:100%;overflow:hidden;font-family:var(--font-ui);font-size:14px;
 .fc-created{background:var(--green-b);color:var(--green)}
 .fc-modified{background:var(--mint-dim);color:var(--mint)}
 .fc-deleted{background:var(--red-b);color:var(--red)}
+.fc-moved{background:var(--yellow-dim);color:var(--amber)}
 .fc-path{color:var(--txt2);font-family:var(--font);font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 #activity-log{max-height:340px;overflow-y:auto}

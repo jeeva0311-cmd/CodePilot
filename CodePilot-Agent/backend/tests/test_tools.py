@@ -134,3 +134,60 @@ def test_git_status_non_repo(tmp_workspace):
     result = git_status(str(tmp_workspace))
     # tmp_workspace is not a git repo (unless it happens to be inside one)
     assert "is_git_repo" in result
+
+
+def test_delete_file_success_and_guards(tmp_path):
+    from app.tools.filesystem import write_file, delete_file
+    write_file(str(tmp_path), "temp.py", "print(1)\n")
+    res = delete_file(str(tmp_path), "temp.py")
+    assert res["success"] is True
+    assert res["action"] == "deleted"
+    assert not (tmp_path / "temp.py").exists()
+
+    # Non-existent file
+    res_missing = delete_file(str(tmp_path), "missing.py")
+    assert res_missing["success"] is False
+
+    # Directory deletion refused
+    (tmp_path / "sub").mkdir()
+    res_dir = delete_file(str(tmp_path), "sub")
+    assert res_dir["success"] is False
+    assert "directory" in res_dir["error"].lower()
+
+    # Protected file (.env) and path traversal refused
+    (tmp_path / ".env").write_text("KEY=123\n")
+    res_env = delete_file(str(tmp_path), ".env")
+    assert res_env["success"] is False
+    assert (tmp_path / ".env").exists()
+
+    res_trav = delete_file(str(tmp_path), "../../outside.txt")
+    assert res_trav["success"] is False
+
+
+def test_move_file_success_overwrite_and_guards(tmp_path):
+    from app.tools.filesystem import write_file, move_file
+    write_file(str(tmp_path), "a.py", "v1\n")
+    write_file(str(tmp_path), "b.py", "v2\n")
+
+    # Move onto existing without overwrite -> blocked
+    res_no_ow = move_file(str(tmp_path), "a.py", "b.py", overwrite=False)
+    assert res_no_ow["success"] is False
+    assert (tmp_path / "a.py").exists()
+
+    # Move to new nested path -> succeeds
+    res_ok = move_file(str(tmp_path), "a.py", "pkg/a_moved.py")
+    assert res_ok["success"] is True
+    assert not (tmp_path / "a.py").exists()
+    assert (tmp_path / "pkg" / "a_moved.py").read_text() == "v1\n"
+
+    # Move with overwrite=True -> succeeds
+    res_ow = move_file(str(tmp_path), "pkg/a_moved.py", "b.py", overwrite=True)
+    assert res_ow["success"] is True
+    assert res_ow["overwritten"] is True
+    assert (tmp_path / "b.py").read_text() == "v1\n"
+
+    # Path traversal refused
+    res_trav = move_file(str(tmp_path), "b.py", "../evil.py")
+    assert res_trav["success"] is False
+    assert (tmp_path / "b.py").exists()
+

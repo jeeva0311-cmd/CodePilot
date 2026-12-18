@@ -203,8 +203,9 @@ def compact_conversation(
     The LLM is called once to generate the summary (uses the active provider).
     """
     from app.models import Conversation, Message
-    from app.agent.compactor import compact_messages, needs_compaction
+    from app.agent.compactor import compact_messages, needs_compaction, extract_active_history_rows
     from app.agent.llm_client import llm_client
+    import json as _json
 
     conv = db.query(Conversation).filter(
         Conversation.id == body.conversation_id,
@@ -214,10 +215,13 @@ def compact_conversation(
     if conv.user_id is not None and conv.user_id != user.id:
         raise HTTPException(403, "This conversation belongs to another user")
 
-    messages = [
-        {"role": m.role, "content": m.content}
-        for m in conv.messages
+    # Start from the latest persisted compaction summary (including its retained verbatim window)
+    active_rows = extract_active_history_rows(list(conv.messages))
+    kept_rows = [
+        m for m in active_rows
+        if m.role in ("system", "user", "assistant") and (m.content or "").strip()
     ]
+    messages = [{"role": m.role, "content": m.content} for m in kept_rows]
 
     if not body.force and not needs_compaction(messages):
         return {
@@ -227,24 +231,42 @@ def compact_conversation(
         }
 
     def _llm_sum(msgs):
-        r = llm_client.chat(msgs, bypass_semaphore=True, max_tokens=400, temperature=0.3)
+        r = llm_client.chat(msgs, bypass_semaphore=True, max_tokens=400, temperature=0.3, task_type="compaction")
         return r.get("content") or ""
 
     cr = compact_messages(messages, _llm_sum, force=body.force)
 
+    if not cr.summary_text:
+        return {
+            "compacted": False,
+            "reason": "Not enough earlier messages to compact or summary generation unavailable.",
+            "message_count": len(messages),
+            "original_message_count": cr.original_count,
+            "retained_verbatim": cr.retained_verbatim,
+            "tokens_saved": 0,
+            "summary": "",
+        }
+
+    retained_rows = kept_rows[-cr.retained_verbatim:] if cr.retained_verbatim > 0 else []
+    summary_meta = _json.dumps({
+        "retained_count": len(retained_rows),
+        "retained_ids": [r.id for r in retained_rows if getattr(r, "id", None)],
+    })
+
     # Persist the summary as a system message in the DB so it survives restarts
-    if cr.summary_text:
-        summary_msg = Message(
-            conversation_id=body.conversation_id,
-            role="system",
-            content=(
-                "[CONTEXT SUMMARY — conversation compacted]\n\n"
-                + cr.summary_text
-            ),
-            message_type="compaction_summary",
-        )
-        db.add(summary_msg)
-        db.commit()
+    summary_msg = Message(
+        conversation_id=body.conversation_id,
+        role="system",
+        content=(
+            "[CONTEXT SUMMARY — earlier conversation compacted]\n\n"
+            + cr.summary_text
+            + "\n\n[End of summary. Continuing conversation below.]"
+        ),
+        message_type="compaction_summary",
+        metadata_json=summary_meta,
+    )
+    db.add(summary_msg)
+    db.commit()
 
     return {
         "compacted": True,

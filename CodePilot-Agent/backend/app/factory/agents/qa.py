@@ -1,14 +1,20 @@
 """
 QA / Testing Agent — generates pytest tests and EXECUTES them for real.
 """
+import logging
+import os
 import subprocess
+import sys
 import time
 from pathlib import Path
+
+logger = logging.getLogger("forgeflow.qa")
 from app.factory.agents.base import BaseAgent, register_agent
 from app.factory.models import (
     AgentTask, GeneratedFile, Requirement, TestCase, BugReport, Project,
 )
-from app.factory.security import project_root, validate_path
+from app.factory.security import project_root
+from app.factory.services.repo_importer import upsert_workspace_file
 from app.factory.config import settings
 
 
@@ -66,6 +72,13 @@ Rules:
             content = (f.content or "")[:1500]
             src_block += f"\n===== {f.path} =====\n{content}\n"
 
+        # Include existing test file snippets when enhancing an imported repo so we preserve working tests
+        existing_test_block = ""
+        if getattr(project, "project_mode", "new") == "import":
+            for f in files:
+                if f.path.startswith("test") or "/test" in f.path:
+                    existing_test_block += f"\n===== EXISTING TEST {f.path} =====\n{(f.content or '')[:1200]}\n"
+
         reqs = (
             self.db.query(Requirement)
             .filter(Requirement.project_id == project.id, Requirement.kind == "functional")
@@ -76,20 +89,19 @@ Rules:
         prompt = (
             f"Project: {project.name} — {project.description[:300]}\n\n"
             f"Requirements to cover:\n{req_block}\n\n"
-            f"Generated source code (may be truncated):\n{src_block}\n\n"
+            f"Source code (may be truncated):\n{src_block}\n\n"
+            f"{('Existing test files (keep working assertions & add/extend tests cleanly):' + existing_test_block + chr(10)) if existing_test_block else ''}"
             f"Write the pytest test files and list the test cases."
         )
 
         result = self.ask_llm_json(prompt, temperature=0.2)
         data = result["data"]
 
-        ws = project_root(project.id)
-
         # Clear old test cases
         self.db.query(TestCase).filter(TestCase.project_id == project.id).delete()
         self.db.commit()
 
-        # Write test files
+        # Write test files with FileVersion tracking
         written_tests = []
         for fdata in data.get("files", []):
             rel = fdata.get("path", "")
@@ -97,34 +109,27 @@ Rules:
             if not rel or not content:
                 continue
             try:
-                full = validate_path(rel, str(ws))
+                upsert_workspace_file(
+                    self.db,
+                    project.id,
+                    rel,
+                    content,
+                    author="qa",
+                    language="python",
+                    summary="QA test suite generation/update",
+                )
+                written_tests.append(rel)
             except ValueError:
                 continue
-            full.parent.mkdir(parents=True, exist_ok=True)
-            full.write_text(content, encoding="utf-8")
-            written_tests.append(rel)
-
-            # Persist as GeneratedFile too
-            row = (
-                self.db.query(GeneratedFile)
-                .filter(GeneratedFile.project_id == project.id, GeneratedFile.path == rel)
-                .first()
-            )
-            if row:
-                row.previous_content = row.content
-                row.content = content
-                row.modified_by = "qa"
-            else:
-                self.db.add(GeneratedFile(
-                    project_id=project.id, path=rel, language="python",
-                    content=content, created_by="qa",
-                ))
 
         # Persist test case metadata
+        known_tc_names = set()
         for tc in data.get("test_cases", []):
+            tc_name = tc.get("name", "test")
+            known_tc_names.add(tc_name)
             self.db.add(TestCase(
                 project_id=project.id,
-                name=tc.get("name", "test"),
+                name=tc_name,
                 description=tc.get("description", ""),
                 file_path=tc.get("file_path", ""),
                 linked_requirement=tc.get("linked_requirement", ""),
@@ -135,16 +140,36 @@ Rules:
         exec_result = self._run_pytest(project.id)
         tests = exec_result["tests"]
 
-        # Update test case statuses from real output
+        # Update test case statuses from real output (including parameterized variants)
         for tc_row in self.db.query(TestCase).filter(TestCase.project_id == project.id).all():
             name = tc_row.name
             if name in tests:
                 tc_row.status = tests[name]["status"]
                 tc_row.last_run_output = tests[name]["output"][:1500]
                 tc_row.run_count += 1
+            else:
+                param_matches = [info for k, info in tests.items() if k.startswith(f"{name}[")]
+                if param_matches:
+                    any_fail = any(m["status"] == "failed" for m in param_matches)
+                    any_pass = any(m["status"] == "passed" for m in param_matches)
+                    tc_row.status = "failed" if any_fail else ("passed" if any_pass else param_matches[0]["status"])
+                    tc_row.last_run_output = "\n".join(m["output"] for m in param_matches if m["output"])[:1500]
+                    tc_row.run_count += 1
+        for name, info in tests.items():
+            if name not in known_tc_names:
+                self.db.add(TestCase(
+                    project_id=project.id,
+                    name=name,
+                    description="Existing repository test",
+                    file_path="",
+                    linked_requirement="",
+                    status=info["status"],
+                    last_run_output=info["output"][:1500],
+                    run_count=1,
+                ))
         self.db.commit()
 
-        # Record bugs for failures
+        # Record bugs for failures (including collection/import errors when no individual tests ran)
         for name, info in tests.items():
             if info["status"] == "failed":
                 self.db.add(BugReport(
@@ -156,6 +181,17 @@ Rules:
                     error_output=info["output"],
                     status="open",
                 ))
+        if exec_result["exit_code"] not in (0, 5) and not any(t["status"] == "failed" for t in tests.values()):
+            raw_err = (exec_result.get("raw_output") or "Pytest collection failed")[:1500]
+            self.db.add(BugReport(
+                project_id=project.id,
+                title="Test collection/import error",
+                severity="high",
+                description=raw_err[:800],
+                test_name="pytest_collection",
+                error_output=raw_err,
+                status="open",
+            ))
         self.db.commit()
 
         passed = sum(1 for t in tests.values() if t["status"] == "passed")
@@ -186,16 +222,39 @@ Rules:
         """Run pytest in the isolated project workspace. Returns per-test results."""
         ws = project_root(project_id)
         try:
+            env = os.environ.copy()
+            extra = [str(ws)]
+            if (ws / "src").is_dir():
+                extra.append(str(ws / "src"))
+            env["PYTHONPATH"] = os.pathsep.join(extra + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+            cmd = [sys.executable, "-m", "pytest"]
+            targeted_tests_dir = (ws / "tests").is_dir()
+            if targeted_tests_dir:
+                cmd.append("tests/")
+            cmd.extend(["-v", "--tb=short", "--no-header"])
             proc = subprocess.run(
-                ["python", "-m", "pytest", "tests/", "-v", "--tb=short", "--no-header"],
+                cmd,
                 cwd=str(ws),
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=settings.COMMAND_TIMEOUT * 2,
                 encoding="utf-8", errors="replace",
             )
+            # Fallback to full workspace discovery if tests/ exists but collected 0 tests
+            if proc.returncode == 5 and targeted_tests_dir:
+                proc = subprocess.run(
+                    [sys.executable, "-m", "pytest", "-v", "--tb=short", "--no-header"],
+                    cwd=str(ws),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=settings.COMMAND_TIMEOUT * 2,
+                    encoding="utf-8", errors="replace",
+                )
             output = (proc.stdout or "") + (proc.stderr or "")
             exit_code = proc.returncode
+            logger.info("QA pytest ws=%s exit=%s len=%s", ws.name, exit_code, len(output))
         except subprocess.TimeoutExpired:
             return {"tests": {}, "summary": "Test execution timed out", "raw_output": "TIMEOUT", "exit_code": -1}
         except Exception as exc:
@@ -243,8 +302,12 @@ Rules:
         """Public helper — rerun only the previously-failed tests."""
         ws = project_root(project_id)
         try:
+            cmd = [sys.executable, "-m", "pytest"]
+            if (ws / "tests").is_dir():
+                cmd.append("tests/")
+            cmd.extend(["-v", "--tb=short", "--lf", "--no-header"])
             proc = subprocess.run(
-                ["python", "-m", "pytest", "tests/", "-v", "--tb=short", "--lf", "--no-header"],
+                cmd,
                 cwd=str(ws),
                 capture_output=True,
                 text=True,

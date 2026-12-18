@@ -61,6 +61,9 @@ def decide_approval(
     item = db.query(Approval).filter(Approval.id == approval_id).first()
     if not item:
         raise HTTPException(404, "Approval request not found")
+    proj = db.query(Project).filter(Project.id == item.project_id, Project.user_id == user.id).first()
+    if not proj:
+        raise HTTPException(404, "Project not found")
     if item.status != "pending":
         raise HTTPException(400, f"Approval already {item.status}")
     if body.decision not in ("approved", "rejected"):

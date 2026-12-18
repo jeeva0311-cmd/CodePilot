@@ -12,7 +12,7 @@ from app.agent.planner import TaskPlanner
 from app.agent.prompts import SYSTEM_PROMPT
 from app.tools.registry import get_all_schemas
 from app.tools import (
-    list_files, read_file, write_file, edit_file,
+    list_files, read_file, write_file, edit_file, delete_file, move_file,
     get_project_info, search_files, run_command, run_tests, git_status,
 )
 from app.security.sandbox import get_tool_risk, validate_command
@@ -27,13 +27,22 @@ class CodePilotAgent:
         self.planner = TaskPlanner(llm_client, workspace)
         self._tool_schemas = get_all_schemas()
 
+    # ── Transparent proxy so loop/compactor can do `agent.messages = ...` ─────
+    @property
+    def messages(self) -> list:
+        return self.context.messages
+
+    @messages.setter
+    def messages(self, value: list):
+        self.context.messages = value
+
     def generate_plan(self, task: str) -> list[dict]:
         return self.planner.generate_plan(task)
 
     def add_user_message(self, content: str):
         self.context.add_user(content)
 
-    def step(self, on_waiting=None) -> dict:
+    def step(self, on_waiting=None, task_type: str = "coding") -> dict:
         """
         Single LLM step.
         on_waiting: optional callback(msg) called when rate-limited.
@@ -50,18 +59,20 @@ class CodePilotAgent:
             tools=self._tool_schemas,
             tool_choice="auto",
             on_waiting=on_waiting,
+            task_type=task_type,
         )
 
         content = result.get("content")
         tool_calls = result.get("tool_calls", [])
         finish = result.get("finish_reason", "stop")
+        usage = result.get("usage", {})
 
         # Record assistant turn in context
         self.context.add_assistant(content, tool_calls if tool_calls else None)
 
         if tool_calls:
-            return {"type": "tool_calls", "content": content, "tool_calls": tool_calls, "finish_reason": finish}
-        return {"type": "text", "content": content, "tool_calls": [], "finish_reason": finish}
+            return {"type": "tool_calls", "content": content, "tool_calls": tool_calls, "finish_reason": finish, "usage": usage}
+        return {"type": "text", "content": content, "tool_calls": [], "finish_reason": finish, "usage": usage}
 
     def execute_tool(self, tool_name: str, arguments: dict) -> dict:
         """
@@ -89,6 +100,12 @@ class CodePilotAgent:
             return write_file(ws, args["path"], args["content"])
         elif name == "edit_file":
             return edit_file(ws, args["path"], args["old_string"], args["new_string"])
+        elif name == "delete_file":
+            return delete_file(ws, args["path"])
+        elif name == "move_file":
+            src = args.get("source_path") or args.get("source") or ""
+            dst = args.get("destination_path") or args.get("destination") or ""
+            return move_file(ws, src, dst, overwrite=bool(args.get("overwrite", False)))
         elif name == "search_files":
             return search_files(
                 ws, args["query"],

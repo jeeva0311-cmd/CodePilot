@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>CodePilot Agent — Universal AI + Coding Agent</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/styles/main.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -213,6 +214,7 @@
     <div class="sidebar-logo">
       <div class="logo-mark">⚡</div>
       <div class="logo-text">CodePilot<small>AI + Coding Agent</small></div>
+      <button type="button" id="btn-logout" onclick="logout()" title="Sign Out" style="margin-left:auto;background:none;border:1px solid var(--ws-border);color:var(--txt2);border-radius:5px;padding:3px 7px;font-size:10px;cursor:pointer">Sign Out</button>
     </div>
     <button id="btn-new-chat" onclick="newConversation()"><span>＋</span> New Chat</button>
     <div class="search-wrap">
@@ -231,6 +233,7 @@
       <button class="sf-btn" data-view="files" onclick="switchSidebarView('files')"><span class="sf-icon">📁</span>Files</button>
       <button class="sf-btn" onclick="openSettings()"><span class="sf-icon">⚙</span>Settings</button>
       <button class="sf-btn" onclick="showFactory()"><span class="sf-icon">🏭</span>Factory</button>
+      <button class="sf-btn" id="btn-open-testing" onclick="showTesting()"><span class="sf-icon">🧪</span>Testing</button>
       <button class="sf-btn nav-home" onclick="showPage('landing')"><span class="sf-icon">🏠</span>Home</button>
     </div>
   </aside>
@@ -337,6 +340,13 @@
 ═══════════════════════════════════════════════════════════════════════ -->
 <div id="page-factory" class="page page-factory">
   <iframe id="factory-frame" src="/static/factory.html" title="ForgeFlow Factory"></iframe>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     TESTING — Autonomous E2E Testing & Self-Healing Dashboard
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="page-testing" class="page page-factory">
+  <iframe id="testing-frame" src="/static/testing.html" title="Autonomous E2E Testing Dashboard"></iframe>
 </div>
 
 <!-- Settings modal -->

@@ -10,11 +10,16 @@ from typing import Optional
 from app.factory.db import get_db
 from app.factory.models import (
     Project, Requirement, ArchitectureDecision, AgentTask,
-    GeneratedFile, TestCase, BugReport, Documentation, ProjectMemory,
+    GeneratedFile, FileVersion, TestCase, BugReport, Documentation, ProjectMemory,
 )
 from app.factory.models.user import User
 from app.factory.bridge import get_current_user
 from app.factory.security import project_root
+from app.factory.services.repo_importer import (
+    upsert_workspace_file,
+    rollback_file,
+    rollback_project_to_baseline,
+)
 
 router = APIRouter()
 
@@ -166,6 +171,11 @@ class FileSaveRequest(BaseModel):
     content: str
 
 
+class FileRollbackRequest(BaseModel):
+    path: Optional[str] = None
+    target_version: Optional[int] = None
+
+
 @router.post("/projects/{project_id}/files/save")
 def save_file(
     project_id: str,
@@ -173,32 +183,64 @@ def save_file(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """User-edited file — persists to DB and the real workspace."""
+    """User-edited file — persists to DB, FileVersion history, and the real workspace."""
     _require_project(project_id, user, db)
-    f = (
-        db.query(GeneratedFile)
-        .filter(GeneratedFile.project_id == project_id, GeneratedFile.path == body.path)
-        .first()
-    )
-    ws = project_root(project_id)
-    from app.factory.security import validate_path
-    full = validate_path(body.path, str(ws))
-    full.parent.mkdir(parents=True, exist_ok=True)
-
-    if f:
-        f.previous_content = f.content
-        f.content = body.content
-        f.modified_by = "user"
-        f.change_count += 1
-    else:
-        f = GeneratedFile(
-            project_id=project_id, path=body.path, content=body.content,
-            created_by="user", language=full.suffix.lstrip(".") or "text",
+    try:
+        res = upsert_workspace_file(
+            db, project_id, body.path, body.content, author="user", summary="Edited in Factory UI",
         )
-        db.add(f)
-    full.write_text(body.content, encoding="utf-8")
-    db.commit()
-    return {"success": True, "path": body.path}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"success": True, **res}
+
+
+@router.get("/projects/{project_id}/files/history")
+def file_history(
+    project_id: str,
+    path: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return immutable version history for one file or all files in the project."""
+    _require_project(project_id, user, db)
+    q = db.query(FileVersion).filter(FileVersion.project_id == project_id)
+    if path:
+        norm = path.replace("\\", "/").lstrip("/")
+        q = q.filter(FileVersion.file_path == norm)
+    rows = q.order_by(FileVersion.file_path.asc(), FileVersion.version_number.desc()).all()
+    return [
+        {
+            "id": v.id,
+            "path": v.file_path,
+            "version_number": v.version_number,
+            "action": v.action,
+            "author": v.author,
+            "summary": v.summary,
+            "size": len(v.content or ""),
+            "content": v.content if path else (v.content or "")[:500],
+            "previous_content": v.previous_content if path else "",
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        }
+        for v in rows
+    ]
+
+
+@router.post("/projects/{project_id}/files/rollback")
+def rollback_project_files(
+    project_id: str,
+    body: FileRollbackRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Roll back one file to a target version (or whole project to baseline)."""
+    _require_project(project_id, user, db)
+    try:
+        if body.path:
+            res = rollback_file(db, project_id, body.path, target_version=body.target_version)
+            return {"success": True, **res}
+        return rollback_project_to_baseline(db, project_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 # ── Tests ────────────────────────────────────────────────────────────────────

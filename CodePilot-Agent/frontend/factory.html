@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>ForgeFlow Factory â€” CodePilot</title>
+<title>ForgeFlow Factory - CodePilot</title>
+<link rel="icon" href="data:,">
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--card:#1c2128;--hover:#21262d;--bdr:#30363d;--bdr2:#21262d;
 --acc:#58a6ff;--acc-dim:rgba(88,166,255,.14);--grn:#3fb950;--grn-d:rgba(63,185,80,.15);
@@ -80,6 +81,17 @@ html,body{height:100%;font-family:var(--ui);font-size:13px;color:var(--txt);back
 .stage.active{background:var(--acc-dim);color:var(--acc);border-color:var(--acc)}
 .stage.done{background:var(--grn-d);color:var(--grn)}
 .stage.err{background:var(--red-d);color:var(--red)}
+.stage.skipped{background:var(--panel);color:var(--txt3);border-style:dashed;opacity:.88}
+.stage.stopped{background:var(--amb-d);color:var(--amb);border-color:var(--amb)}
+.exec-panel{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.exec-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.exec-sel{background:var(--panel);color:var(--txt);border:1px solid var(--bdr);border-radius:6px;padding:5px 9px;font-size:11px}
+.ag-grid{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.ag-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;background:var(--panel);border:1px solid var(--bdr2);border-radius:6px;font-size:10.5px;cursor:pointer;user-select:none}
+.ag-chip input{accent-color:var(--acc);cursor:pointer}
+.ag-pill{font-size:9px;padding:1px 6px;border-radius:10px;font-weight:700}
+.pill-v{background:var(--grn-d);color:var(--grn)}.pill-r{background:var(--acc-dim);color:var(--acc)}.pill-s{background:var(--card);color:var(--txt3);border:1px solid var(--bdr2)}
+.btn-warn{background:var(--amb-d);border-color:var(--amb);color:var(--amb);font-weight:700}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .card{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:14px;overflow:hidden}
@@ -112,16 +124,45 @@ pre.code{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;pad
 .empty{padding:40px 20px;text-align:center;color:var(--txt3);font-size:12px}
 .mono{font-family:var(--font)}
 .hidden{display:none!important}
+/* Accessible mode & inspector tabs + native modal dialogs */
+.tablist{display:flex;gap:4px;border-bottom:1px solid var(--bdr);margin-bottom:16px;overflow-x:auto}
+.tablist [role="tab"]{position:relative;flex:none;padding:8px 14px;background:none;border:none;color:var(--txt2);font-size:12px;font-weight:600;cursor:pointer}
+.tablist [role="tab"]:hover{color:var(--txt)}
+.tablist [role="tab"][aria-selected="true"]{color:var(--acc)}
+.tablist [role="tab"][aria-selected="true"]::after{content:"";position:absolute;inset:auto 0 -1px 0;border-bottom:2px solid var(--acc)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field label{font-size:11px;font-weight:600;color:var(--txt2)}
+.hint{font-size:10.5px;color:var(--txt3)}
+fieldset.src-fs{border:1px solid var(--bdr);border-radius:6px;padding:10px 12px;margin-bottom:12px}
+fieldset.src-fs legend{font-size:11px;font-weight:600;color:var(--txt2);padding:0 6px}
+.radio-row{display:flex;gap:16px;flex-wrap:wrap;margin-top:4px}
+.radio-opt{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.chk-row{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:11.5px;color:var(--txt2)}
+.fb-imp{background:rgba(188,140,255,.15);color:var(--pur)}
+.fb-mod{background:var(--acc-dim);color:var(--acc)}
+.fb-del{background:var(--red-d);color:var(--red)}
+.diff-box{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;padding:10px;font-family:var(--font);font-size:11px;max-height:55vh;overflow:auto;white-space:pre;line-height:1.45}
+.dl-add{color:#3fb950;display:block;background:rgba(63,185,80,.08)}
+.dl-del{color:#f85149;display:block;background:rgba(248,81,73,.08)}
+.dl-hdr{color:#58a6ff;display:block}
+.approval-bar{background:var(--amb-d);border:1px solid var(--amb);border-radius:8px;padding:12px 14px;margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
+dialog.ff-dialog{margin:auto;background:var(--panel);color:var(--txt);border:1px solid var(--bdr);border-radius:10px;width:740px;max-width:94vw;max-height:85vh;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+dialog.ff-dialog:modal{overscroll-behavior:contain}
+dialog.ff-dialog::backdrop{background:rgba(0,0,0,.72);overflow:hidden;overscroll-behavior:contain}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.dlg-head h1{font-size:14px;font-weight:700;font-family:var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ver-row{display:flex;align-items:center;gap:8px;padding:7px 9px;background:var(--card);border:1px solid var(--bdr2);border-radius:6px;margin-bottom:6px;font-size:11px}
+.finding-item{padding:6px 8px;background:var(--panel);border-radius:6px;margin-bottom:5px;font-size:11px;border-left:3px solid var(--amb)}
 ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-thumb{background:var(--bdr);border-radius:3px}
 </style>
 </head>
 <body>
 
-<!-- Auth overlay â€” shown when not logged in -->
+<!-- Auth overlay - shown when not logged in -->
 <div id="auth-overlay" style="display:none">
   <div class="auth-box">
-    <h2>ðŸ­ ForgeFlow AI</h2>
-    <p>Agentic Software Factory â€” sign in to continue</p>
+    <h2>ForgeFlow AI</h2>
+    <p>Agentic Software Factory - sign in to continue</p>
     <div class="auth-tabs">
       <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Sign In</button>
       <button class="auth-tab" id="tab-signup" onclick="switchAuthTab('signup')">Create Account</button>
@@ -131,7 +172,7 @@ pre.code{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;pad
       <input class="auth-in" id="li-email" type="email" placeholder="Email" autocomplete="email">
       <input class="auth-in" id="li-pass" type="password" placeholder="Password" autocomplete="current-password">
       <div class="auth-err" id="li-err"></div>
-      <button class="auth-btn" id="li-btn" onclick="doLogin()">Sign In â†’</button>
+      <button class="auth-btn" id="li-btn" onclick="doLogin()">Sign In -></button>
     </div>
     <!-- Signup form -->
     <div id="form-signup" style="display:none">
@@ -139,7 +180,7 @@ pre.code{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;pad
       <input class="auth-in" id="su-user" type="text" placeholder="Username" autocomplete="username">
       <input class="auth-in" id="su-pass" type="password" placeholder="Password (min 6 chars)" autocomplete="new-password">
       <div class="auth-err" id="su-err"></div>
-      <button class="auth-btn" id="su-btn" onclick="doSignup()">Create Account â†’</button>
+      <button class="auth-btn" id="su-btn" onclick="doSignup()">Create Account -></button>
     </div>
   </div>
 </div>
@@ -148,14 +189,15 @@ pre.code{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;pad
 
 <!-- Sidebar -->
 <aside id="sb">
-  <div class="logo"><div class="logo-mk">ðŸ­</div><div class="logo-tx">ForgeFlow AI<small>Software Factory</small></div></div>
-  <button id="btn-new" onclick="showNewProject()">ï¼‹ New Project</button>
+  <div class="logo"><div class="logo-mk">FF</div><div class="logo-tx">ForgeFlow AI<small>Software Factory</small></div></div>
+  <button id="btn-new" onclick="showNewProject()">+ New Project</button>
   <div class="sb-sec"><div class="sb-lbl">Projects</div></div>
   <div id="proj-list"></div>
   <div id="sb-foot">
-    <button class="sfb" onclick="showNewProject()"><span>ï¼‹</span>New</button>
-    <button class="sfb" onclick="loadProjects()"><span>â†»</span>Refresh</button>
-    <button class="sfb" onclick="backToCodePilot()" title="Back to CodePilot chat"><span>ðŸ’¬</span>Chat</button>
+    <button class="sfb" onclick="showNewProject()"><span>+</span>New</button>
+    <button class="sfb" onclick="loadProjects()"><span>&#8635;</span>Refresh</button>
+    <button class="sfb" onclick="backToCodePilot()" title="Back to CodePilot chat"><span>Chat</span>Chat</button>
+    <button class="sfb" onclick="openTestingDashboard()" title="Open Autonomous Testing Dashboard"><span>QA</span>Test</button>
   </div>
   <div style="padding:6px 10px;font-size:9px;color:var(--txt3);border-top:1px solid var(--bdr2)" id="sb-user"></div>
 </aside>
@@ -163,46 +205,167 @@ pre.code{background:var(--bg);border:1px solid var(--bdr2);border-radius:6px;pad
 <!-- Main -->
 <div id="main">
   <div id="top">
-    <div id="top-title">ForgeFlow AI â€” Agentic Software Factory</div>
-    <span class="badge b-idle" id="api-badge">Checkingâ€¦</span>
-    <button class="btn btn-stop hidden" id="btn-cancel" onclick="cancelWorkflow()">â¹ Cancel</button>
+    <div id="top-title">ForgeFlow AI - Agentic Software Factory</div>
+    <span class="badge b-idle" id="api-badge">Checking...</span>
+    <button class="btn btn-stop hidden" id="btn-cancel" onclick="cancelWorkflow()">Cancel</button>
   </div>
 
   <div id="content">
     <!-- New project view -->
     <div id="view-new" class="np">
-      <h2>ðŸ­ Start a new software project</h2>
-      <p>Describe your software idea. Six AI agents will collaborate to build it: Requirements â†’ Design â†’ Coding â†’ Testing â†’ Debugging â†’ Documentation.</p>
+      <div class="tablist" role="tablist" aria-label="Project creation mode">
+        <button type="button" role="tab" id="mode-tab-new" aria-selected="true" onclick="switchModeTab('new')">+ Create New Project</button>
+        <button type="button" role="tab" id="mode-tab-import" aria-selected="false" onclick="switchModeTab('import')">Import Existing Project</button>
+      </div>
+      <div id="panel-new" role="tabpanel" aria-labelledby="mode-tab-new">
+      <h2>Start a new software project</h2>
+      <p>Describe your software idea. Six AI agents will collaborate to build it: Requirements -> Design -> Coding -> Testing -> Debugging -> Documentation.</p>
       <input class="np-in" id="np-name" placeholder="Project name (e.g. 'Task Manager CLI')">
-      <textarea class="np-ta" id="np-desc" placeholder="Describe your software idea in detail â€” features, language, any specific requirementsâ€¦"></textarea>
-      <button class="np-btn" id="np-start" onclick="startProject()">ðŸš€ Start Software Factory</button>
+      <textarea class="np-ta" id="np-desc" placeholder="Describe your software idea in detail - features, language, any specific requirements..."></textarea>
+      <button class="np-btn" id="np-start" onclick="startProject()">Start Software Factory</button>
+    </div>
+      <div id="panel-import" role="tabpanel" aria-labelledby="mode-tab-import" hidden>
+        <h2>Import &amp; enhance an existing repository</h2>
+        <p>Scan a local repository folder or upload a ZIP archive to identify bugs, missing features, and technical debt, execute the full SDLC pipeline on the existing codebase, inspect diffs, approve changes, and roll back any version.</p>
+        <form id="import-form" onsubmit="event.preventDefault(); importAndStartProject(true);">
+          <fieldset class="src-fs">
+            <legend>Repository Source</legend>
+            <div class="radio-row">
+              <label class="radio-opt"><input type="radio" name="imp-src" id="imp-src-folder" value="folder" checked onchange="toggleImportSource()"> Local Folder Path</label>
+              <label class="radio-opt"><input type="radio" name="imp-src" id="imp-src-zip" value="zip" onchange="toggleImportSource()"> Upload ZIP Archive</label>
+            </div>
+          </fieldset>
+
+          <div class="field" id="imp-folder-wrap">
+            <label for="imp-folder">Local folder path</label>
+            <input class="np-in" id="imp-folder" name="folder_path" placeholder="e.g. C:\path\to\your\project" autocorrect="off" autocapitalize="none" spellcheck="false" style="margin-bottom:0">
+            <span class="hint">Safely copied to an isolated workspace. VCS/env/secrets (.git, .env, *.db, node_modules, .venv) are excluded automatically.</span>
+          </div>
+
+          <div class="field hidden" id="imp-zip-wrap">
+            <label for="imp-zip">Repository ZIP archive (.zip)</label>
+            <input class="np-in" id="imp-zip" name="zip_file" type="file" accept=".zip" style="margin-bottom:0">
+            <span class="hint">Validated against path traversal and size limits (25 MB uncompressed max).</span>
+          </div>
+
+          <div class="field">
+            <label for="imp-name">Project name (optional)</label>
+            <input class="np-in" id="imp-name" name="imp_name" placeholder="Defaults to folder or ZIP filename" style="margin-bottom:0">
+          </div>
+
+          <div class="field">
+            <label for="imp-desc">Enhancement / analysis goal</label>
+            <textarea class="np-ta" id="imp-desc" name="imp_desc" placeholder="Describe features to add, bugs to fix, or refactorings (optional - defaults to full repo audit &amp; enhancement)..." style="margin-bottom:0"></textarea>
+          </div>
+
+          <div class="chk-row">
+            <input type="checkbox" id="imp-approval" name="require_approval">
+            <label for="imp-approval">Require human approval before modifying or deleting existing baseline files</label>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="np-btn" id="imp-start">Import &amp; Run Factory</button>
+            <button type="button" class="btn" id="imp-scan-only" onclick="importAndStartProject(false)">Import &amp; Scan Only</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <!-- Project workspace view -->
     <div id="view-project" class="hidden">
       <div class="pw-head">
-        <div class="pw-title" id="pw-title">â€”</div>
+        <div class="pw-title" id="pw-title">-</div>
+        <span class="badge b-idle" id="pw-mode">new</span>
         <span class="badge b-idle" id="pw-status">idle</span>
-        <div style="margin-left:auto;display:flex;gap:6px">
-          <button class="btn btn-go" id="btn-run" onclick="runWorkflow()">â–¶ Run Factory</button>
-          <button class="btn" onclick="loadProject(currentProjectId)">â†» Refresh</button>
-          <button class="btn" onclick="exportProject()">â¬‡ Export ZIP</button>
+        <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn hidden" id="btn-analyze" onclick="analyzeCurrentRepo()">Analyze Repo</button>
+          <button class="btn btn-go" id="btn-run" onclick="runWorkflow()">Run Factory</button>
+          <button type="button" class="btn btn-warn hidden" id="btn-stop" onclick="stopWorkflow()">Stop</button>
+          <button type="button" class="btn btn-go hidden" id="btn-resume" onclick="resumeWorkflowFromCheckpoint()">Resume Checkpoint</button>
+          <button class="btn" onclick="loadProject(currentProjectId)">Refresh</button>
+          <button class="btn" onclick="exportProject()">Export ZIP</button>
+          <button type="button" class="btn hidden" id="btn-rollback-all" onclick="rollbackAllFiles()">Rollback All</button>
+          <button type="button" class="btn hidden" id="btn-apply-src" onclick="openApplyDialog()">Apply to Source</button>
         </div>
       </div>
+      <section class="exec-panel" id="exec-panel" aria-label="Pipeline execution controls">
+        <div class="exec-row">
+          <label for="exec-mode" style="font-size:11px;font-weight:600;color:var(--txt2)">Mode:</label>
+          <select id="exec-mode" class="exec-sel" onchange="onExecModeChange()">
+            <option value="auto">Auto (Smart Skip Verified)</option>
+            <option value="sequential">Sequential (All Agents)</option>
+            <option value="selected">Custom Agent Selection</option>
+          </select>
+          <label for="stop-after" style="font-size:11px;font-weight:600;color:var(--txt2)">Stop after:</label>
+          <select id="stop-after" class="exec-sel">
+            <option value="">Run to completion</option>
+            <option value="repo_analysis">Repo Analysis</option>
+            <option value="requirements">Requirements</option>
+            <option value="architecture">Architecture</option>
+            <option value="planning">Planning</option>
+            <option value="coding">Coding</option>
+            <option value="testing">Testing</option>
+            <option value="security">Security</option>
+            <option value="documentation">Documentation</option>
+          </select>
+          <button type="button" class="btn" id="btn-check-readiness" onclick="loadReadiness(currentProjectId)">Verify Stage Readiness</button>
+          <span id="readiness-summary" style="font-size:10.5px;color:var(--txt3);margin-left:auto"></span>
+        </div>
+        <div class="ag-grid" id="agent-select-grid" role="group" aria-label="Selectable SDLC agents"></div>
+      </section>
       <div class="stages" id="stages-bar"></div>
+      <div id="approval-banner"></div>
 
       <div class="grid">
-        <div class="card"><h3>ðŸ“‹ Requirements</h3><div id="req-list"><div class="empty">Run the factory to generate requirements.</div></div></div>
-        <div class="card"><h3>ðŸ—ï¸ Architecture</h3><div id="arch-info"><div class="empty">Architecture design will appear here.</div></div></div>
-        <div class="card"><h3>ðŸ¤– Agent Team</h3><div id="agent-team"></div></div>
-        <div class="card"><h3>ðŸ’» Generated Files</h3><div id="files-list"><div class="empty">Files will appear here after the coding agent runs.</div></div></div>
-        <div class="card"><h3>ðŸ§ª Tests</h3><div id="test-list"><div class="empty">Test results will appear here.</div></div></div>
-        <div class="card"><h3>ðŸ› Bugs & Fixes</h3><div id="bug-list"><div class="empty">No bugs detected (or not yet run).</div></div></div>
-        <div class="card"><h3>ðŸ“š Documentation</h3><div id="doc-view" class="doc-prev">Documentation will appear here.</div></div>
-        <div class="card"><h3>â± Execution Log</h3><div id="exec-log" class="terminal">No activity yet.</div></div>
+        <div class="card hidden" id="analysis-card"><h3>Repository Analysis</h3><div id="analysis-view"><div class="empty">Run Analyze Repo or Run Factory to analyze codebase.</div></div></div>
+        <div class="card hidden" id="changes-card"><h3>Proposed &amp; Applied Changes</h3><div id="changes-list"><div class="empty">No changes vs baseline yet.</div></div></div>
+        <div class="card"><h3>Requirements</h3><div id="req-list"><div class="empty">Run the factory to generate requirements.</div></div></div>
+        <div class="card"><h3>Architecture</h3><div id="arch-info"><div class="empty">Architecture design will appear here.</div></div></div>
+        <div class="card"><h3>Agent Team</h3><div id="agent-team"></div></div>
+        <div class="card"><h3>Generated Files</h3><div id="files-list"><div class="empty">Files will appear here after the coding agent runs.</div></div></div>
+        <div class="card"><h3>Tests</h3><div id="test-list"><div class="empty">Test results will appear here.</div></div></div>
+        <div class="card"><h3>Bugs &amp; Fixes</h3><div id="bug-list"><div class="empty">No bugs detected (or not yet run).</div></div></div>
+        <div class="card"><h3>Documentation</h3><div id="doc-view" class="doc-prev">Documentation will appear here.</div></div>
+        <div class="card"><h3>Execution Log</h3><div id="exec-log" class="terminal">No activity yet.</div></div>
       </div>
     </div>
   </div>
+
+  <dialog id="file-dialog" class="ff-dialog" aria-labelledby="fd-title">
+    <div class="dlg-head">
+      <h1 id="fd-title">File Inspector</h1>
+      <button type="button" class="btn" onclick="closeFileDialog()" aria-label="Close file inspector">Close</button>
+    </div>
+    <div class="tablist" role="tablist" aria-label="File inspector view">
+      <button type="button" role="tab" id="ftab-code" aria-selected="true" onclick="switchFileTab('code')">Code</button>
+      <button type="button" role="tab" id="ftab-diff" aria-selected="false" onclick="switchFileTab('diff')">Diff vs Baseline</button>
+      <button type="button" role="tab" id="ftab-history" aria-selected="false" onclick="switchFileTab('history')">Version History</button>
+    </div>
+    <div id="fpanel-code" role="tabpanel" aria-labelledby="ftab-code">
+      <pre class="code" id="fd-code" style="max-height:58vh"></pre>
+    </div>
+    <div id="fpanel-diff" role="tabpanel" aria-labelledby="ftab-diff" hidden>
+      <div class="diff-box" id="fd-diff">No changes vs baseline.</div>
+    </div>
+    <div id="fpanel-history" role="tabpanel" aria-labelledby="ftab-history" hidden>
+      <div id="fd-history" style="max-height:56vh;overflow-y:auto"></div>
+    </div>
+  </dialog>
+
+  <dialog id="apply-dialog" class="ff-dialog" aria-labelledby="ad-title" style="max-width:540px">
+    <div class="dlg-head">
+      <h1 id="ad-title">Apply Changes to Local Source Folder</h1>
+    </div>
+    <p id="ad-summary" style="font-size:12px;color:var(--txt2);margin-bottom:10px"></p>
+    <div class="chk-row">
+      <input type="checkbox" id="ad-include-del">
+      <label for="ad-include-del">Also delete source files that were removed in the sandbox</label>
+    </div>
+    <form method="dialog" style="display:flex;justify-content:flex-end;gap:8px">
+      <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+      <button type="button" class="btn btn-go" id="ad-confirm" onclick="confirmApplyToSource()">Confirm &amp; Write to Source</button>
+    </form>
+  </dialog>
 </div>
 </div>
 
@@ -211,7 +374,7 @@ const API = '/api/factory';   // ForgeFlow backend mounted inside CodePilot
 let currentProjectId = null;
 let pollTimer = null;
 
-// â”€â”€ Auth token storage â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// -- Auth token storage -------------------------------------------------------
 const Auth = {
   KEY_TOKEN: 'cp_token',
   KEY_USER:  'cp_user',
@@ -228,20 +391,21 @@ const Auth = {
   loggedIn() { return !!this.token; },
 };
 
-// â”€â”€ API helper â€” always sends Authorization header when logged in â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// -- API helper - always sends Authorization header when logged in -------------
 async function api(path, opts={}) {
-  const headers = {'Content-Type':'application/json'};
+  const isForm = (typeof FormData !== 'undefined') && (opts.body instanceof FormData);
+  const headers = isForm ? {} : {'Content-Type':'application/json'};
   if (Auth.token) headers['Authorization'] = 'Bearer ' + Auth.token;
   const r = await fetch(API + path, {
     ...opts,
     headers: {...headers, ...(opts.headers||{})},
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    body: opts.body ? (isForm ? opts.body : JSON.stringify(opts.body)) : undefined,
   });
   if (!r.ok) {
     let msg = 'HTTP '+r.status;
     try { const d = await r.json(); msg = d.detail||d.error||d.message||msg; } catch{}
     if (r.status === 401) {
-      // Session expired â€” delegate sign-in back to the CodePilot shell
+      // Session expired - delegate sign-in back to the CodePilot shell
       try { parent.postMessage({ type: 'cp-session-expired' }, '*'); } catch (e) {}
     }
     throw new Error(msg);
@@ -249,7 +413,7 @@ async function api(path, opts={}) {
   return r.status===204 ? null : r.json();
 }
 
-// â”€â”€ Auth UI â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// -- Auth UI -------------------------------------------------------------------
 function showAuthOverlay(msg) {
   document.getElementById('auth-overlay').style.display = 'flex';
   if (msg) { document.getElementById('li-err').textContent = msg; }
@@ -273,7 +437,7 @@ async function doLogin() {
   const btn   = document.getElementById('li-btn');
   if (!email || !pass) { errEl.textContent = 'Enter email and password.'; return; }
   errEl.textContent = '';
-  btn.disabled = true; btn.textContent = 'Signing inâ€¦';
+  btn.disabled = true; btn.textContent = 'Signing in...';
   try {
     const r = await fetch(API + '/auth/login', {
       method: 'POST',
@@ -296,7 +460,7 @@ async function doLogin() {
   } catch(e) {
     errEl.textContent = e.message || 'Network error';
   } finally {
-    btn.disabled = false; btn.textContent = 'Sign In â†’';
+    btn.disabled = false; btn.textContent = 'Sign In ->';
   }
 }
 
@@ -309,7 +473,7 @@ async function doSignup() {
   if (!email || !user || !pass) { errEl.textContent = 'Fill in all fields.'; return; }
   if (pass.length < 6) { errEl.textContent = 'Password must be at least 6 characters.'; return; }
   errEl.textContent = '';
-  btn.disabled = true; btn.textContent = 'Creating accountâ€¦';
+  btn.disabled = true; btn.textContent = 'Creating account...';
   try {
     const r = await fetch(API + '/auth/signup', {
       method: 'POST',
@@ -329,12 +493,21 @@ async function doSignup() {
   } catch(e) {
     errEl.textContent = e.message || 'Network error';
   } finally {
-    btn.disabled = false; btn.textContent = 'Create Account â†’';
+    btn.disabled = false; btn.textContent = 'Create Account ->';
   }
 }
 
 function backToCodePilot() {
-  try { parent.postMessage({ type: 'cp-show-chat' }, '*'); } catch (e) {}
+  try {
+    if (parent && parent !== window) parent.postMessage({ type: 'cp-show-chat' }, '*');
+    else location.href = '/#chat';
+  } catch (e) {}
+}
+function openTestingDashboard() {
+  try {
+    if (parent && parent !== window) parent.postMessage({ type: 'cp-show-testing' }, '*');
+    else location.href = '/static/testing.html';
+  } catch (e) { location.href = '/static/testing.html'; }
 }
 function doLogout() {
   Auth.clear();
@@ -349,10 +522,10 @@ function doLogout() {
 function updateUserDisplay() {
   const u = Auth.user;
   const el = document.getElementById('sb-user');
-  if (el && u) el.textContent = 'ðŸ‘¤ ' + (u.username || u.email || 'user');
+  if (el && u) el.textContent = 'User: ' + (u.username || u.email || 'user');
 }
 
-// â”€â”€ Boot â”€â”€
+// -- Boot --
 window.addEventListener('load', async () => {
   // 1. Health check (no auth needed)
   try {
@@ -365,9 +538,19 @@ window.addEventListener('load', async () => {
     b.className='badge b-err'; b.textContent='Backend offline (port 8010)';
   }
 
-  // 2. Session is owned by the CodePilot shell â€” verify quietly
+  // 2. Session is owned by the CodePilot shell - verify quietly
   if (!Auth.loggedIn()) {
-    try { parent.postMessage({ type: 'cp-session-expired' }, '*'); } catch (e) {}
+    if (window.parent === window) {
+      showAuthOverlay();
+    } else {
+      try {
+        if ((parent.location.hash || '').includes('factory')) {
+          parent.postMessage({ type: 'cp-session-expired' }, '*');
+        } else {
+          showAuthOverlay();
+        }
+      } catch (e) { showAuthOverlay(); }
+    }
     return;
   }
 
@@ -384,7 +567,7 @@ window.addEventListener('load', async () => {
     return;
   }
 
-  // 4. Token valid â€” show app
+  // 4. Token valid - show app
   hideAuthOverlay();
   updateUserDisplay();
   await loadProjects();
@@ -405,7 +588,7 @@ async function loadProjects() {
     ps.forEach(p => {
       const d = document.createElement('div');
       d.className='proj'+(p.id===currentProjectId?' active':'');
-      d.innerHTML=`<span class="t">${esc(p.name)}</span><button class="del" onclick="delProj('${p.id}',event)">âœ•</button>`;
+      d.innerHTML=`<span class="t">${esc(p.name)}</span><button class="del" onclick="delProj('${p.id}',event)">x</button>`;
       d.onclick=(e)=>{if(!e.target.classList.contains('del'))loadProject(p.id)};
       el.appendChild(d);
     });
@@ -425,7 +608,7 @@ async function startProject() {
   const desc = document.getElementById('np-desc').value.trim();
   if (!name||!desc) { alert('Fill in name and description'); return; }
   const btn = document.getElementById('np-start');
-  btn.disabled=true; btn.textContent='Creatingâ€¦';
+  btn.disabled=true; btn.textContent='Creating...';
   try {
     const p = await api('/projects', {method:'POST', body:{name, description:desc}});
     await loadProjects();
@@ -434,7 +617,7 @@ async function startProject() {
   } catch(e) {
     if (e.message !== 'Not authenticated') alert('Failed: '+e.message);
   } finally {
-    btn.disabled=false; btn.textContent='ðŸš€ Start Software Factory';
+    btn.disabled=false; btn.textContent='Start Software Factory';
   }
 }
 
@@ -457,22 +640,45 @@ async function loadProject(id) {
 }
 
 function renderStages(p) {
-  const stages=['requirements','architecture','planning','coding','testing','debugging','security','documentation'];
+  const baseStages=['requirements','architecture','planning','coding','testing','debugging','security','documentation'];
+  const stages=p.project_mode==='import'?['repo_analysis',...baseStages]:baseStages;
   const cur=p.workflow_stage;
+  const decisions=p.stage_decisions||{};
+  const skippedSet=new Set(p.skipped_stages||[]);
+  const completedSet=new Set(p.completed_stages||[]);
   const bar=document.getElementById('stages-bar');
   bar.innerHTML='';
   stages.forEach(s=>{
     const d=document.createElement('div');
     const idx=stages.indexOf(s), cidx=stages.indexOf(cur);
-    d.className='stage'+(s===cur&&p.status==='running'?' active':cidx>=0&&idx<cidx?' done':p.status==='completed'?' done':'');
-    d.textContent=s;
+    const dec=decisions[s]||{};
+    const decKind=dec.decision||'';
+    const isSkipped = dec.status==='skipped' || skippedSet.has(s) || decKind==='skip_verified' || decKind==='skip_user' || decKind==='skip_not_needed' || decKind==='preserve_checkpoint';
+    let cls='stage';
+    let label=s;
+    if(s===cur&&(p.status==='running'||p.workflow_status==='stopping')){
+      cls+=' active';
+    }else if(isSkipped){
+      cls+=' skipped';
+      label=s+' (skip)';
+    }else if(dec.status==='stopped'||(s===cur&&p.workflow_status==='stopped')){
+      cls+=' stopped';
+      label=s+' (stopped)';
+    }else if(dec.status==='failed'||(s===cur&&p.status==='failed')){
+      cls+=' err';
+    }else if(dec.status==='completed'||decKind==='completed'||completedSet.has(s)||(cidx>=0&&idx<cidx)||p.status==='completed'){
+      cls+=' done';
+    }
+    d.className=cls;
+    d.textContent=label;
+    if(dec.reason) d.title=dec.reason;
     bar.appendChild(d);
   });
 }
 
 function renderAgents(p) {
   const team=document.getElementById('agent-team');
-  const agents=[['product_analyst','ðŸ“‹ Requirements'],['architect','ðŸ—ï¸ Design'],['coder','ðŸ’» Coding'],['qa','ðŸ§ª Testing'],['debugger','ðŸž Debugging'],['docs','ðŸ“š Docs']];
+  const agents=[['product_analyst','Requirements'],['architect','Design'],['coder','Coding'],['qa','Testing'],['debugger','Debugging'],['docs','Docs']];
   team.innerHTML='';
   agents.forEach(([id,label])=>{
     const d=document.createElement('div');
@@ -525,7 +731,7 @@ async function loadFiles(id) {
         const c=await api('/projects/'+id+'/files/content?path='+encodeURIComponent(f.path));
         const w=document.createElement('div');
         w.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;display:flex;align-items:center;justify-content:center';
-        w.innerHTML='<div style="background:var(--panel);border:1px solid var(--bdr);border-radius:10px;width:640px;max-width:92vw;max-height:80vh;overflow:auto;padding:16px"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="mono" style="font-size:11px;color:var(--txt2)">'+esc(f.path)+'</span><button class="btn" onclick="this.closest(\'div\').parentElement.remove()">âœ•</button></div><pre class="code" style="max-height:60vh">'+esc(c.content)+'</pre></div>';
+        w.innerHTML='<div style="background:var(--panel);border:1px solid var(--bdr);border-radius:10px;width:640px;max-width:92vw;max-height:80vh;overflow:auto;padding:16px"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="mono" style="font-size:11px;color:var(--txt2)">'+esc(f.path)+'</span><button class="btn" onclick="this.closest(\'div\').parentElement.remove()">x</button></div><pre class="code" style="max-height:60vh">'+esc(c.content)+'</pre></div>';
         w.onclick=e=>{if(e.target===w)w.remove()};
         document.body.appendChild(w);
       };
@@ -544,7 +750,7 @@ async function loadTests(id) {
       const d=document.createElement('div');
       d.className='test-row';
       const cls=t.status==='passed'?'tb-pass':t.status==='failed'?'tb-fail':'tb-skip';
-      d.innerHTML=`<span class="${cls}">${t.status==='passed'?'âœ“':t.status==='failed'?'âœ—':'â—‹'}</span><span style="flex:1" class="mono">${esc(t.name)}</span><span style="color:var(--txt3);font-size:9px">${esc(t.linked_requirement||'')}</span>`;
+      d.innerHTML=`<span class="${cls}">${t.status==='passed'?'PASS':t.status==='failed'?'FAIL':'SKIP'}</span><span style="flex:1" class="mono">${esc(t.name)}</span><span style="color:var(--txt3);font-size:9px">${esc(t.linked_requirement||'')}</span>`;
       el.appendChild(d);
     });
   } catch{}
@@ -560,7 +766,7 @@ async function loadBugs(id) {
       const d=document.createElement('div');
       d.className='test-row';
       const col=b.status==='fixed'?'var(--grn)':b.status==='unresolved'?'var(--red)':'var(--amb)';
-      d.innerHTML=`<span style="color:${col};font-weight:700">${b.status==='fixed'?'âœ“':b.status==='unresolved'?'âœ—':'ðŸ”§'}</span><span style="flex:1">${esc(b.title||'bug')}</span><span style="color:var(--txt3);font-size:9px">attempts: ${b.fix_attempts}</span>`;
+      d.innerHTML=`<span style="color:${col};font-weight:700">${b.status==='fixed'?'PASS':b.status==='unresolved'?'FAIL':'FIX'}</span><span style="flex:1">${esc(b.title||'bug')}</span><span style="color:var(--txt3);font-size:9px">attempts: ${b.fix_attempts}</span>`;
       el.appendChild(d);
     });
   } catch{}
@@ -580,7 +786,10 @@ async function loadTimeline(id) {
     const ts = await api('/projects/'+id+'/timeline');
     const el=document.getElementById('exec-log');
     if(!ts.length){el.textContent='No activity yet.';return;}
-    el.textContent=ts.map(t=>`[${t.created_at||''}] ${t.agent_name} Â· ${t.action} â†’ ${t.status} (${(t.duration_seconds||0).toFixed(1)}s)\n  ${t.output_summary||''}`).join('\n');
+    el.textContent=ts.map(t=>{
+      const tag = t.status==='skipped' ? 'SKIPPED' : t.status==='stopped' ? 'STOPPED' : t.status==='failed' ? 'FAILED' : t.status.toUpperCase();
+      return `[${t.created_at||''}] ${t.agent_name} · ${t.stage||''}/${t.action} -> ${tag} (${(t.duration_seconds||0).toFixed(1)}s)\n  ${t.output_summary||''}`;
+    }).join('\n');
     el.scrollTop=el.scrollHeight;
   } catch{}
 }
@@ -605,15 +814,17 @@ function startPolling(id) {
 async function runWorkflow() {
   if(!currentProjectId)return;
   const btn=document.getElementById('btn-run');
-  btn.disabled=true;btn.textContent='Startingâ€¦';
+  btn.disabled=true;btn.textContent='Starting...';
   try {
-    await api(`/projects/${currentProjectId}/workflow/start`,{method:'POST'});
+    const payload = buildExecutionPayload();
+    await api(`/projects/${currentProjectId}/workflow/start`,{method:'POST', body:payload});
     startPolling(currentProjectId);
-    btn.textContent='â–¶ Runningâ€¦';
+    updateExecControlsState({status:'running', workflow_status:'running'});
+    btn.textContent='Running...';
   } catch(e){
     if (e.message !== 'Not authenticated') alert('Failed to start: '+e.message);
   }
-  setTimeout(()=>{btn.disabled=false;btn.textContent='â–¶ Run Factory';},2000);
+  setTimeout(()=>{btn.disabled=false;btn.textContent='Run Factory';},2000);
 }
 
 async function cancelWorkflow() {
@@ -647,6 +858,596 @@ function exportProject() {
 }
 
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+// ── Repository Import, Analysis, Diffs, Version History, Approvals & Rollback ─
+let currentProjectObj = null;
+let currentInspectedPath = null;
+let cachedChanges = [];
+
+function switchModeTab(mode) {
+  const isNew = mode === 'new';
+  document.getElementById('mode-tab-new').setAttribute('aria-selected', String(isNew));
+  document.getElementById('mode-tab-import').setAttribute('aria-selected', String(!isNew));
+  document.getElementById('panel-new').hidden = !isNew;
+  document.getElementById('panel-import').hidden = isNew;
+}
+
+function toggleImportSource() {
+  const isFolder = document.getElementById('imp-src-folder').checked;
+  document.getElementById('imp-folder-wrap').classList.toggle('hidden', !isFolder);
+  document.getElementById('imp-zip-wrap').classList.toggle('hidden', isFolder);
+}
+
+function switchFileTab(tab) {
+  ['code', 'diff', 'history'].forEach(t => {
+    const active = t === tab;
+    document.getElementById('ftab-' + t).setAttribute('aria-selected', String(active));
+    document.getElementById('fpanel-' + t).hidden = !active;
+  });
+}
+
+function closeFileDialog() {
+  const dlg = document.getElementById('file-dialog');
+  if (dlg && dlg.open) dlg.close();
+}
+
+async function importAndStartProject(runNow = true) {
+  const isFolder = document.getElementById('imp-src-folder').checked;
+  const name = document.getElementById('imp-name').value.trim();
+  const desc = document.getElementById('imp-desc').value.trim();
+  const reqApproval = document.getElementById('imp-approval').checked;
+  const btn = document.getElementById('imp-start');
+  const scanBtn = document.getElementById('imp-scan-only');
+
+  btn.disabled = true;
+  scanBtn.disabled = true;
+  try {
+    let proj;
+    if (isFolder) {
+      const folder_path = document.getElementById('imp-folder').value.trim();
+      if (!folder_path) { alert('Enter a local folder path.'); return; }
+      proj = await api('/projects/import/folder', {
+        method: 'POST',
+        body: { name, description: desc, folder_path, require_approval: reqApproval, analyze_now: true },
+      });
+    } else {
+      const zipInput = document.getElementById('imp-zip');
+      const file = zipInput.files && zipInput.files[0];
+      if (!file) { alert('Select a .zip repository archive.'); return; }
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('name', name);
+      fd.append('description', desc);
+      fd.append('require_approval', reqApproval ? 'true' : 'false');
+      fd.append('analyze_now', 'true');
+      proj = await api('/projects/import/zip', { method: 'POST', body: fd });
+    }
+    await loadProjects();
+    await loadProject(proj.id);
+    if (runNow) {
+      runWorkflow();
+    } else {
+      await analyzeCurrentRepo();
+    }
+  } catch (e) {
+    if (e.message !== 'Not authenticated') alert('Import failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    scanBtn.disabled = false;
+  }
+}
+
+async function analyzeCurrentRepo() {
+  if (!currentProjectId) return;
+  const btn = document.getElementById('btn-analyze');
+  btn.disabled = true;
+  btn.textContent = 'Analyzing...';
+  try {
+    await api('/projects/' + currentProjectId + '/analyze', { method: 'POST' });
+    await loadProject(currentProjectId);
+  } catch (e) {
+    alert('Analysis failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyze Repo';
+  }
+}
+
+function renderAnalysisCard(p) {
+  const card = document.getElementById('analysis-card');
+  const el = document.getElementById('analysis-view');
+  const isImp = p && p.project_mode === 'import';
+  card.classList.toggle('hidden', !isImp);
+  if (!isImp) return;
+
+  const ra = p.repo_analysis || {};
+  const scan = ra.scan || {};
+  const listHtml = (title, arr, color) => {
+    if (!arr || !arr.length) return '';
+    return `<div class="finding-item" style="border-left-color:${color}"><strong>${esc(title)} (${arr.length})</strong><ul style="margin:4px 0 0 16px">${arr.slice(0, 6).map(x => `<li>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</li>`).join('')}</ul></div>`;
+  };
+  const deps = Object.entries(scan.dependencies || {}).map(([k, v]) => `${k}: ${(v || []).slice(0, 6).join(', ')}`).join(' | ');
+  const bt = scan.baseline_tests || {};
+  el.innerHTML = `
+    <div class="arch-item"><strong>Source:</strong> ${esc(p.source_type || 'repo')} <span class="mono" style="color:var(--txt3)">${esc(p.source_path || '')}</span></div>
+    <div class="arch-item"><strong>Language / Files:</strong> ${esc(scan.primary_language || 'unknown')} &middot; ${scan.file_count || 0} files &middot; Entry: ${esc((scan.entry_points || []).join(', ') || 'none')}</div>
+    ${deps ? `<div class="arch-item"><strong>Dependencies:</strong> ${esc(deps)}</div>` : ''}
+    ${bt.ran ? `<div class="arch-item"><strong>Baseline Tests:</strong> ${bt.passed || 0} passed, ${bt.failed || 0} failed</div>` : ''}
+    ${ra.summary ? `<div class="arch-item"><strong>Diagnosis:</strong> ${esc(ra.summary)}</div>` : ''}
+    ${listHtml('Bugs Detected', ra.bugs_detected, 'var(--red)')}
+    ${listHtml('Missing Features', ra.missing_features, 'var(--acc)')}
+    ${listHtml('Technical Debt', ra.technical_debt, 'var(--amb)')}
+    ${listHtml('Improvements', ra.improvement_opportunities, 'var(--grn)')}
+  `;
+}
+
+async function loadChanges(id) {
+  const card = document.getElementById('changes-card');
+  const el = document.getElementById('changes-list');
+  try {
+    const res = await api('/projects/' + id + '/changes');
+    cachedChanges = res.changes || [];
+    const s = res.summary || {};
+    const changed = cachedChanges.filter(c => c.status !== 'unchanged');
+    const show = (currentProjectObj && currentProjectObj.project_mode === 'import') || changed.length > 0;
+    card.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    if (!changed.length) {
+      el.innerHTML = '<div class="empty">All workspace files match baseline.</div>';
+      return;
+    }
+    el.innerHTML = `<div style="font-size:11px;color:var(--txt2);margin-bottom:8px">+${s.added || 0} added &middot; ~${s.modified || 0} modified &middot; -${s.deleted || 0} deleted</div>`;
+    changed.forEach(ch => {
+      const badgeCls = ch.status === 'added' ? 'fb-c' : ch.status === 'deleted' ? 'fb-del' : 'fb-mod';
+      const row = document.createElement('div');
+      row.className = 'file-item';
+      row.innerHTML = `<span class="fb ${badgeCls}">${esc(ch.status)}</span>
+        <span class="mono" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ch.path)}</span>
+        <span style="color:var(--grn)">+${ch.added_lines}</span>
+        <span style="color:var(--red)">-${ch.removed_lines}</span>`;
+      const bDiff = document.createElement('button');
+      bDiff.type = 'button'; bDiff.className = 'btn'; bDiff.style.cssText = 'padding:2px 7px;font-size:10px';
+      bDiff.textContent = 'Diff';
+      bDiff.onclick = () => openFileInspector(ch.path, 'diff');
+      const bRb = document.createElement('button');
+      bRb.type = 'button'; bRb.className = 'btn'; bRb.style.cssText = 'padding:2px 7px;font-size:10px';
+      bRb.textContent = 'Rollback';
+      bRb.onclick = () => rollbackSingleFile(ch.path);
+      row.appendChild(bDiff);
+      row.appendChild(bRb);
+      el.appendChild(row);
+    });
+  } catch {}
+}
+
+async function loadPendingApprovals(id) {
+  const banner = document.getElementById('approval-banner');
+  try {
+    const items = await api('/projects/' + id + '/approvals');
+    const pending = (items || []).filter(a => a.status === 'pending');
+    if (!pending.length) { banner.innerHTML = ''; return; }
+    banner.innerHTML = '';
+    pending.forEach(a => {
+      const box = document.createElement('div');
+      box.className = 'approval-bar';
+      let preview = '';
+      try {
+        const pl = JSON.parse(a.payload || '{}');
+        if (pl.path) preview = `${pl.action || ''} ${pl.path}\n${(pl.proposed_preview || '').slice(0, 260)}`;
+      } catch {}
+      box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <strong>Approval Needed (${esc(a.gate)}): ${esc(a.summary)}</strong>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn btn-go" onclick="decideFactoryApproval('${a.id}','approved')">Approve</button>
+            <button type="button" class="btn btn-stop" onclick="decideFactoryApproval('${a.id}','rejected')">Reject</button>
+          </div>
+        </div>
+        ${preview ? `<pre class="code" style="max-height:120px">${esc(preview)}</pre>` : ''}
+      `;
+      banner.appendChild(box);
+    });
+  } catch { banner.innerHTML = ''; }
+}
+
+async function decideFactoryApproval(approvalId, decision) {
+  try {
+    await api('/approvals/' + approvalId + '/decide', {
+      method: 'POST',
+      body: { decision, reason: 'Decided in Factory UI' },
+    });
+    if (currentProjectId) loadProject(currentProjectId);
+  } catch (e) {
+    alert('Decision failed: ' + e.message);
+  }
+}
+
+async function openFileInspector(relPath, defaultTab = 'code') {
+  if (!currentProjectId) return;
+  currentInspectedPath = relPath;
+  const dlg = document.getElementById('file-dialog');
+  document.getElementById('fd-title').textContent = relPath;
+  switchFileTab(defaultTab);
+
+  // Code content
+  try {
+    const c = await api('/projects/' + currentProjectId + '/files/content?path=' + encodeURIComponent(relPath));
+    document.getElementById('fd-code').textContent = c.content || '';
+  } catch {
+    document.getElementById('fd-code').textContent = '(File deleted or unavailable in current workspace)';
+  }
+
+  // Diff vs baseline
+  const ch = cachedChanges.find(x => x.path === relPath);
+  const diffEl = document.getElementById('fd-diff');
+  if (ch && ch.diff) {
+    diffEl.innerHTML = ch.diff.split('\n').map(ln => {
+      if (ln.startsWith('+++') || ln.startsWith('---') || ln.startsWith('@@')) return `<span class="dl-hdr">${esc(ln)}</span>`;
+      if (ln.startsWith('+')) return `<span class="dl-add">${esc(ln)}</span>`;
+      if (ln.startsWith('-')) return `<span class="dl-del">${esc(ln)}</span>`;
+      return esc(ln) + '\n';
+    }).join('');
+  } else {
+    diffEl.textContent = 'No changes vs baseline.';
+  }
+
+  // Version history
+  const histEl = document.getElementById('fd-history');
+  histEl.innerHTML = '<div class="empty">Loading version history...</div>';
+  try {
+    const vers = await api('/projects/' + currentProjectId + '/files/history?path=' + encodeURIComponent(relPath));
+    if (!vers.length) {
+      histEl.innerHTML = '<div class="empty">No version history recorded.</div>';
+    } else {
+      histEl.innerHTML = '';
+      vers.forEach(v => {
+        const row = document.createElement('div');
+        row.className = 'ver-row';
+        row.innerHTML = `<span class="fb fb-mod">v${v.version_number}</span>
+          <strong>${esc(v.action)}</strong>
+          <span style="color:var(--txt2)">by ${esc(v.author)}</span>
+          <span style="color:var(--txt3);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.summary || '')}</span>
+          <span style="color:var(--txt3)">${v.size}b</span>`;
+        const bRes = document.createElement('button');
+        bRes.type = 'button'; bRes.className = 'btn'; bRes.style.cssText = 'padding:2px 8px;font-size:10px';
+        bRes.textContent = 'Restore v' + v.version_number;
+        bRes.onclick = () => rollbackSingleFile(relPath, v.version_number);
+        row.appendChild(bRes);
+        histEl.appendChild(row);
+      });
+    }
+  } catch {
+    histEl.innerHTML = '<div class="empty">Could not load version history.</div>';
+  }
+
+  if (!dlg.open) dlg.showModal();
+}
+
+async function rollbackSingleFile(relPath, targetVersion = null) {
+  if (!currentProjectId) return;
+  const label = targetVersion ? `v${targetVersion}` : 'baseline';
+  if (!confirm(`Roll back "${relPath}" to ${label}?`)) return;
+  try {
+    const body = targetVersion ? { path: relPath, target_version: targetVersion } : { path: relPath };
+    await api('/projects/' + currentProjectId + '/files/rollback', { method: 'POST', body });
+    closeFileDialog();
+    await loadProject(currentProjectId);
+  } catch (e) {
+    alert('Rollback failed: ' + e.message);
+  }
+}
+
+async function rollbackAllFiles() {
+  if (!currentProjectId) return;
+  if (!confirm('Roll back ALL files in this project to the imported baseline?')) return;
+  try {
+    await api('/projects/' + currentProjectId + '/files/rollback', { method: 'POST', body: {} });
+    await loadProject(currentProjectId);
+  } catch (e) {
+    alert('Rollback failed: ' + e.message);
+  }
+}
+
+function openApplyDialog() {
+  if (!currentProjectObj) return;
+  const changed = cachedChanges.filter(c => c.status !== 'unchanged');
+  document.getElementById('ad-summary').textContent =
+    `Ready to sync ${changed.length} changed file(s) from the sandbox back to: ${currentProjectObj.source_path}`;
+  const dlg = document.getElementById('apply-dialog');
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+
+async function confirmApplyToSource() {
+  if (!currentProjectId) return;
+  const includeDel = document.getElementById('ad-include-del').checked;
+  const btn = document.getElementById('ad-confirm');
+  btn.disabled = true;
+  try {
+    const res = await api('/projects/' + currentProjectId + '/apply-to-source', {
+      method: 'POST',
+      body: { confirm: true, include_deletions: includeDel },
+    });
+    document.getElementById('apply-dialog').close();
+    alert(`Applied ${res.written.length} updated file(s) and ${res.deleted.length} deletion(s) to ${res.target}.`);
+  } catch (e) {
+    alert('Apply failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadFiles(id) {
+  try {
+    const fs = await api('/projects/' + id + '/files');
+    const el = document.getElementById('files-list');
+    el.innerHTML = '';
+    if (!fs.length) { el.innerHTML = '<div class="empty">No files yet.</div>'; return; }
+    fs.forEach(f => {
+      const d = document.createElement('div');
+      d.className = 'file-item';
+      const badgeCls = f.created_by === 'import' ? (f.modified_by ? 'fb-mod' : 'fb-imp') : 'fb-c';
+      const tag = f.created_by === 'import' ? (f.modified_by ? 'mod' : 'imp') : (f.created_by === 'coder' ? 'gen' : f.created_by);
+      d.innerHTML = `<span class="fb ${badgeCls}">${esc(tag)}</span><span class="mono" style="color:var(--txt2);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.path)}</span><span style="color:var(--txt3)">v${esc(f.version || '1')} &middot; ${f.size}b</span>`;
+      d.title = 'Click to inspect code, diff & version history';
+      d.style.cursor = 'pointer';
+      d.onclick = () => openFileInspector(f.path, 'code');
+      el.appendChild(d);
+    });
+  } catch {}
+}
+
+const _origLoadProject = loadProject;
+loadProject = async function(id) {
+  currentProjectId = id;
+  localStorage.setItem('ff_last_project', id);
+  document.getElementById('view-new').classList.add('hidden');
+  document.getElementById('view-project').classList.remove('hidden');
+  const p = await api('/projects/' + id);
+  currentProjectObj = p;
+  document.getElementById('pw-title').textContent = p.name;
+  const mb = document.getElementById('pw-mode');
+  const isImp = p.project_mode === 'import';
+  mb.textContent = isImp ? ('import: ' + (p.source_type === 'zip_upload' ? 'zip' : 'folder')) : 'new';
+  mb.className = 'badge ' + (isImp ? 'b-warn' : 'b-idle');
+
+  document.getElementById('btn-analyze').classList.toggle('hidden', !isImp);
+  document.getElementById('btn-rollback-all').classList.toggle('hidden', !isImp);
+  document.getElementById('btn-apply-src').classList.toggle('hidden', !(isImp && p.source_type === 'local_folder'));
+
+  const st = document.getElementById('pw-status');
+  st.className = 'badge ' + (p.status === 'completed' ? 'b-ok' : p.status === 'running' ? 'b-warn' : p.status === 'failed' ? 'b-err' : 'b-idle');
+  st.textContent = p.workflow_status === 'stopped' ? 'stopped (checkpoint)' : p.status;
+  syncExecutionFormFromProject(p);
+  updateExecControlsState(p);
+  renderStages(p);
+  renderAgents(p);
+  renderAnalysisCard(p);
+  await Promise.all([
+    loadReqs(id), loadArch(id), loadFiles(id), loadTests(id),
+    loadBugs(id), loadDocs(id), loadTimeline(id), loadChanges(id), loadPendingApprovals(id),
+    loadReadiness(id, false),
+  ]);
+  if (p.status === 'running') startPolling(id);
+  else if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  loadProjects();
+};
+
+const _origStartPolling = startPolling;
+startPolling = function(id) {
+  if (pollTimer) clearInterval(pollTimer);
+  const btn = document.getElementById('btn-cancel');
+  btn.classList.remove('hidden');
+  pollTimer = setInterval(async () => {
+    try {
+      const p = await api('/projects/' + id);
+      currentProjectObj = p;
+      const st = document.getElementById('pw-status');
+      st.className = 'badge ' + (p.status === 'completed' ? 'b-ok' : p.status === 'running' ? 'b-warn' : p.status === 'failed' ? 'b-err' : 'b-idle');
+      st.textContent = p.workflow_status === 'stopped' ? 'stopped (checkpoint)' : p.status;
+      updateExecControlsState(p);
+      renderStages(p); renderAgents(p); renderAnalysisCard(p);
+      await Promise.all([
+        loadReqs(id), loadArch(id), loadFiles(id), loadTests(id),
+        loadBugs(id), loadDocs(id), loadTimeline(id), loadChanges(id), loadPendingApprovals(id),
+      ]);
+      if (p.status !== 'running') {
+        clearInterval(pollTimer); pollTimer = null; btn.classList.add('hidden'); loadProjects();
+        loadReadiness(id, false);
+      }
+    } catch {}
+  }, 4000);
+};
+
+// Arrow-key navigation fallback across accessible tablists
+document.querySelectorAll('.tablist[role="tablist"]').forEach(tl => {
+  tl.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const tabs = Array.from(tl.querySelectorAll('[role="tab"]'));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0) return;
+    const next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
+  });
+});
+
+// ── Flexible Execution Mode, Readiness, Stop & Checkpoint Resume ──────
+let lastReadinessData = null;
+let loadedProjectControlsForId = null;
+
+function syncExecutionFormFromProject(p) {
+  if (!p || loadedProjectControlsForId === p.id) return;
+  loadedProjectControlsForId = p.id;
+  const modeEl = document.getElementById('exec-mode');
+  const stopEl = document.getElementById('stop-after');
+  if (modeEl && p.execution_mode) modeEl.value = p.execution_mode;
+  if (stopEl) stopEl.value = p.stop_after_stage || '';
+}
+
+function updateExecControlsState(p) {
+  const isRunning = p && (p.status === 'running' || p.workflow_status === 'running' || p.workflow_status === 'stopping');
+  const stopBtn = document.getElementById('btn-stop');
+  const resumeBtn = document.getElementById('btn-resume');
+  const runBtn = document.getElementById('btn-run');
+  if (stopBtn) stopBtn.classList.toggle('hidden', !isRunning);
+  if (runBtn) runBtn.disabled = !!isRunning;
+  const canResume = p && !isRunning && (
+    p.workflow_status === 'stopped' ||
+    p.workflow_status === 'paused' ||
+    (p.checkpoint_available && (p.status === 'failed' || p.status === 'cancelled' || p.workflow_status === 'stopped'))
+  );
+  if (resumeBtn) resumeBtn.classList.toggle('hidden', !canResume);
+}
+
+function renderAgentSelectionGrid(data) {
+  const grid = document.getElementById('agent-select-grid');
+  const sumEl = document.getElementById('readiness-summary');
+  if (!grid || !data) return;
+  const mode = (document.getElementById('exec-mode')?.value || data.execution_mode || 'auto');
+  const agents = data.agents || [];
+  const stagesMap = data.stages || {};
+  const isImport = currentProjectObj && currentProjectObj.project_mode === 'import';
+  grid.innerHTML = '';
+
+  agents.forEach(ag => {
+    if (ag.stage === 'repo_analysis' && !isImport) return;
+    const info = stagesMap[ag.stage] || {};
+    const verified = !!(info.completed && info.valid);
+    const rawDecision = info.decision || 'execute';
+    const isSkip = rawDecision !== 'execute';
+    let checked = true;
+    if (mode === 'auto') checked = !verified && !isSkip;
+    else if (mode === 'selected') checked = !isSkip;
+    else if (mode === 'sequential') checked = rawDecision !== 'skip_user';
+
+    const chip = document.createElement('label');
+    chip.className = 'ag-chip';
+    chip.title = info.reason || '';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'ag-chk';
+    cb.dataset.stage = ag.stage;
+    cb.dataset.verified = verified ? '1' : '0';
+    cb.checked = checked;
+    cb.onchange = () => onAgentCheckboxChange(cb);
+
+    const lbl = document.createElement('span');
+    lbl.textContent = ag.label;
+
+    const pill = document.createElement('span');
+    if (verified) {
+      pill.className = 'ag-pill pill-v';
+      pill.textContent = mode === 'auto' ? 'Verified · Auto-skip' : 'Verified';
+    } else if (isSkip) {
+      pill.className = 'ag-pill pill-s';
+      pill.textContent = 'Skip';
+    } else {
+      pill.className = 'ag-pill pill-r';
+      pill.textContent = 'Run';
+    }
+
+    chip.appendChild(cb);
+    chip.appendChild(lbl);
+    chip.appendChild(pill);
+    grid.appendChild(chip);
+  });
+
+  if (sumEl) {
+    const vCnt = (data.verified_completed || []).filter(s => isImport || s !== 'repo_analysis').length;
+    const pCnt = (data.planned_execute || []).filter(s => isImport || s !== 'repo_analysis').length;
+    sumEl.textContent = `Verified: ${vCnt} · Planned: ${pCnt}` + (data.checkpoint_available ? ' · Checkpoint saved' : '');
+  }
+}
+
+function onAgentCheckboxChange(cb) {
+  const modeEl = document.getElementById('exec-mode');
+  if (!modeEl) return;
+  if (modeEl.value === 'auto' && cb.checked && cb.dataset.verified === '1') {
+    modeEl.value = 'selected';
+  }
+}
+
+function onExecModeChange() {
+  const mode = document.getElementById('exec-mode')?.value || 'auto';
+  if (lastReadinessData) {
+    if (mode === 'sequential') {
+      document.querySelectorAll('#agent-select-grid .ag-chk').forEach(cb => { cb.checked = true; });
+    } else {
+      renderAgentSelectionGrid({ ...lastReadinessData, execution_mode: mode });
+    }
+  } else if (currentProjectId) {
+    loadReadiness(currentProjectId, false);
+  }
+}
+
+async function loadReadiness(id, probeTests = true) {
+  if (!id) return;
+  const mode = document.getElementById('exec-mode')?.value || 'auto';
+  try {
+    const data = await api(`/projects/${id}/readiness?execution_mode=${encodeURIComponent(mode)}&probe_tests=${probeTests ? 'true' : 'false'}`);
+    lastReadinessData = data;
+    renderAgentSelectionGrid(data);
+  } catch {}
+}
+
+function buildExecutionPayload() {
+  const mode = document.getElementById('exec-mode')?.value || 'auto';
+  const stopAfter = document.getElementById('stop-after')?.value || '';
+  const chks = Array.from(document.querySelectorAll('#agent-select-grid .ag-chk'));
+  const selected = [];
+  const skip = [];
+  chks.forEach(cb => {
+    const st = cb.dataset.stage;
+    if (cb.checked) selected.push(st);
+    else if (mode !== 'auto' || cb.dataset.verified !== '1') skip.push(st);
+  });
+  return {
+    execution_mode: mode,
+    selected_stages: mode === 'selected' ? selected : [],
+    skip_stages: mode === 'selected' ? [] : skip,
+    stop_after_stage: stopAfter,
+  };
+}
+
+async function stopWorkflow() {
+  if (!currentProjectId) return;
+  const btn = document.getElementById('btn-stop');
+  if (btn) { btn.disabled = true; btn.textContent = 'Stopping...'; }
+  try {
+    await api(`/projects/${currentProjectId}/workflow/stop`, { method: 'POST' });
+    await loadProject(currentProjectId);
+  } catch (e) {
+    alert('Failed to stop: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Stop'; }
+  }
+}
+
+async function resumeWorkflowFromCheckpoint() {
+  if (!currentProjectId) return;
+  const btn = document.getElementById('btn-resume');
+  if (btn) { btn.disabled = true; btn.textContent = 'Resuming...'; }
+  try {
+    const payload = buildExecutionPayload();
+    await api(`/projects/${currentProjectId}/workflow/resume`, {
+      method: 'POST',
+      body: {
+        execution_mode: payload.execution_mode,
+        selected_stages: payload.selected_stages.length ? payload.selected_stages : null,
+        skip_stages: payload.skip_stages,
+        stop_after_stage: payload.stop_after_stage,
+      },
+    });
+    startPolling(currentProjectId);
+    updateExecControlsState({ status: 'running', workflow_status: 'running' });
+  } catch (e) {
+    alert('Failed to resume: ' + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Resume Checkpoint'; }
+  }
+}
 </script>
 </body>
 </html>
